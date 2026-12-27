@@ -20,7 +20,10 @@ fn synthetic_run_is_sorted_and_complete() {
     assert!(summary.max_chunk_bytes < DEFAULT_MAX_CHUNK_BYTES);
     let index = fs::read_to_string(output.join("INDEX_genome_chunks.md")).expect("index");
     assert!(index.contains("Result: **PASS**"));
-    assert!(!index.contains("|\n\n|"), "chunk rows must stay in one table");
+    assert!(
+        !index.contains("|\n\n|"),
+        "chunk rows must stay in one table"
+    );
     let manifest = fs::read_to_string(output.join("genome_manifest.json")).expect("manifest");
     assert!(manifest.contains("\"schema_version\": 1"));
     assert!(manifest.contains("\"digest\":"));
