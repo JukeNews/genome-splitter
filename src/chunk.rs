@@ -205,7 +205,7 @@ fn write_index(output_dir: &Path, total_rows: usize, chunks: &[ChunkInfo]) -> Re
     for chunk in chunks {
         let _ = writeln!(
             output,
-            "| `{}` | {} | {} | {} | {} | {:.2} | `{}` |\n",
+            "| `{}` | {} | {} | {} | {} | {:.2} | `{}` |",
             chunk.filename,
             chunk.chromosome.label(),
             chunk.start_position,
