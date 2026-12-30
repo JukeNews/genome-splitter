@@ -1,6 +1,8 @@
 # genome-splitter
 
-`genome-splitter` is a small Rust command-line tool that splits large AncestryDNA-style raw genotype files into smaller, organized chunks for LLM-assisted workflows. Instead of handling one oversized file, you can work with manageable portions one at a time, with an index to keep track of them.
+`genome-splitter` is a small Rust command-line tool that splits large compatible raw genotype files into smaller, organized chunks for LLM-assisted workflows. Instead of handling one oversized file, you can work with manageable portions one at a time, with an index to keep track of them.
+
+Testing uses synthetic fixtures in the AncestryDNA-style tab-delimited raw genotype format. Files from other providers may work if they match the [documented input format](#input-contract), but have not been verified separately. Other formats are not guaranteed.
 
 Chunking does not anonymize genetic information or guarantee that a chunk fits an LLM’s context window.
 
