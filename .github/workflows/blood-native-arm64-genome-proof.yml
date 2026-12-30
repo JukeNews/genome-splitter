@@ -1,0 +1,71 @@
+name: Native Windows ARM64 Blood 0.0.28 byte-budget component proof
+on:
+  push:
+    branches: ['verify/genome-native-arm64-028']
+    paths:
+      - '.github/workflows/blood-native-arm64-genome-proof.yml'
+      - 'tools/blood/components/native_arm64_genome_proof.py'
+      - 'tools/blood/components/genome_arm64_gate.py'
+      - 'tools/blood/components/native_genome_caller.c'
+permissions:
+  contents: read
+jobs:
+  native-arm64-numeric:
+    if: github.repository == 'JukeNews/genome-splitter'
+    runs-on: windows-11-arm
+    timeout-minutes: 25
+    steps:
+      - name: Preserve source bytes on disposable runner
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          submodules: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /LICENSE
+            /blood/byte_budget_core/
+            /tools/blood/components/
+            /tools/blood/windows/
+            /.github/workflows/ci.yml
+            /.github/workflows/blood-native-arm64-genome-proof.yml
+      - name: Verify native ARM64 toolchain and exact standalone synthetic numeric DLL
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Remove-Item Env:PYTHONOPTIMIZE -ErrorAction SilentlyContinue
+          $pyCommand = Get-Command python.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1
+          $python = $pyCommand.Source
+          if (!$python -or !(Test-Path -LiteralPath $python -PathType Leaf)) { throw 'Preinstalled Python executable unavailable' }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath | Select-Object -First 1
+          if (!$vs) { throw 'Preinstalled ARM64 Visual Studio tools unavailable' }
+          $cmd = Join-Path $vs 'Common7\Tools\VsDevCmd.bat'
+          $setup = 'call "{0}" -no_logo -arch=arm64 -host_arch=arm64 >nul && set' -f $cmd
+          $lines = & $env:ComSpec /d /c $setup
+          if ($LASTEXITCODE -ne 0) { throw 'ARM64 Developer Prompt setup failed' }
+          $allow = 'PATH','INCLUDE','LIB','LIBPATH','VSINSTALLDIR','VCINSTALLDIR','VCToolsInstallDir','WindowsSdkDir','WindowsSDKVersion','UniversalCRTSdkDir','UCRTVersion','VSCMD_ARG_TGT_ARCH','VSCMD_ARG_HOST_ARCH'
+          foreach ($line in $lines) { if ($line -match '^([^=]+)=(.*)$' -and $allow -contains $Matches[1]) { [Environment]::SetEnvironmentVariable($Matches[1],$Matches[2],'Process') } }
+          & $python -B tools/blood/components/native_arm64_genome_proof.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Retain exact synthetic proof receipts only
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Genome-Blood-028-native-ARM64-numeric-proof
+          path: ${{ runner.temp }}/native-arm64-genome-qualified/
+          if-no-files-found: error
+          include-hidden-files: false
+          overwrite: false
+          retention-days: 7
+      - name: Retain diagnostic only if bounded proof fails
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Genome-Blood-028-native-ARM64-numeric-diagnostic
+          path: ${{ runner.temp }}/native-arm64-genome-diagnostic.json
+          if-no-files-found: ignore
+          retention-days: 7
