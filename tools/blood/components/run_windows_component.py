@@ -11,14 +11,14 @@ from pack_source import PROFILES, source_bytes
 HERE=Path(__file__).resolve().parent
 X64,ARM64=gate.X64,gate.ARM64
 HOSTS={'windows-2025':X64,'windows-11-arm':ARM64}
-PROFILES_FIXTURE={'xeno-r1-023':'tagged-023-baseline','genome-oracle-024':'new-024-candidate'}
-PINS_SHA='0130cf8360fa5a2d3b58a890e3c5d4d800aead2dfdae6331cf9c20021a86dc8a'
+PROFILES_FIXTURE={'xeno-r1-023':'tagged-023-baseline','genome-oracle-024':'new-024-candidate', 'genome-oracle-028':'migration-028'}
+PINS_SHA='41c6a2003d03a1163a5f2e6205da4b59e06e11c8707cb06fa7eb224730b951bb'
 STAGE_SHA='c75ba1f6cd11c2289af0c4dcf1ba6ad1ebe89a56c54ee340159e3ee6c7c69533'
 GENERIC_ORACLE='f79a30c211c71bdc07923e1d9babe6317f1b8ccd5d7057eba7458ab783b805e0'
 STOCK='ead4b1bdb1d367bf2908cf0499cc8bb891f864d47e3f192941acc3baefe675ad'
 FIXTURE_SOURCE_PINS={"main.blood":"31df6f196d6970a090e615985ad39e8c14d481df32aef06b387fc89d091929c6", "package.blood":"13046fdb93d1eeb4d29a362445b2c40aae987d219a5d427c0caad7f15fddf4e2"}
 HEADER='e40c25b780efb1f359c25a736cb785ecc5464b79f488bf825623120302a3de0d'
-SOURCE_PINS={'source_profiles.json':'27d5d3570840162ebd0d6dbb524ad9c8f39a0959db3af36f2f6fe13cb1333da5',
+SOURCE_PINS={'source_profiles.json':'9f6ec7efd65046ab07c002145e63e33c44a3522294e822a7b02586590d168ef4',
  'windows_component_gate.py':'30ac7cd875f71f25acf3abab19710df4920975d9c47a381c7bf12fc9d8dbc3d9',
  'windows_component_hooks.py':'f77fd8a60ffec95d46b12069e6adf142b1f194fdff3ffc9bf5b91ee842475bad'}
 NAMES=('clang-version','lld-version','blood-version','check','frozen-check','test-vm-dev','test-native-dev','test-native-release',
@@ -46,6 +46,7 @@ def check_fixture(r,profile,host_label,lock):
     rows=r['cases'];need(tuple(x['name'] for x in rows)==NAMES,'generic fixture stage census differs')
     expected_version=r'blood '+re.escape(version)+r'(?: \((?:#[0-9a-f]+, )?store vintage #[0-9a-f]+\))?'
     need(re.fullmatch(expected_version,rows[2]['reported_version']) is not None,'generic reported version differs')
+    if version=='0.0.28':need(rows[2]['reported_version']=='blood 0.0.28 (#905363dd, store vintage #b6a0044a)','Windows compiler build/store identity differs')
     for i,x in enumerate(rows):
         require_architecture_integers(x)
         need(x['pass'] is True and type(x['rc']) is int and x['rc']==0 and x['actual_image_matches'] is True and x['process_executed'] is True

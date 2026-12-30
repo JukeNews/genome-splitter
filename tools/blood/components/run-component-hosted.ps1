@@ -1,13 +1,13 @@
 # Proposed R4 component gate, Windows execution pending. Separate from compiler fixture.
 param(
-  [Parameter(Mandatory=$true)][ValidateSet('xeno-r1-023','genome-oracle-024')][string]$Profile,
+  [Parameter(Mandatory=$true)][ValidateSet('xeno-r1-023','genome-oracle-024','xeno-r1-028','genome-oracle-028')][string]$Profile,
   [Parameter(Mandatory=$true)][ValidateSet('windows-2025','windows-11-arm')][string]$HostLabel,
   [Parameter(Mandatory=$true)][string]$Scratch,
   [Parameter(Mandatory=$true)][string]$Checkout
 )
 $ErrorActionPreference = 'Stop'
 $Kit = Join-Path (Split-Path -Parent $PSScriptRoot) 'windows'
-$Version = if ($Profile -eq 'xeno-r1-023') { '0.0.23' } else { '0.0.24' }
+$Version = if ($Profile.EndsWith('-028')) { '0.0.28' } elseif ($Profile -eq 'xeno-r1-023') { '0.0.23' } else { '0.0.24' }
 $Proof = Join-Path $Scratch 'proof'
 $Archive = Join-Path $Scratch "blood-$Version-windows-x86_64.zip"
 if (!(Test-Path -LiteralPath (Join-Path $Proof 'receipt.json'))) { throw 'Missing actual first-stage compiler fixture receipt' }

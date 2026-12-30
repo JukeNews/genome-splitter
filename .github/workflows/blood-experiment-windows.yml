@@ -1,8 +1,8 @@
-# REVIEW ONLY, not installed or run. Both actual stages must pass.
-name: Experimental Blood Windows component known-answer
+# Experimental qualification only. Does not publish a package or a release.
+name: Blood 0.0.28 component qualification
 on:
   push:
-    branches: ['blood/byte-budget-oracle-024']
+    branches: ['blood/byte-budget-oracle-028']
     paths: ['blood/**', 'tools/blood/**', '.github/workflows/blood-experiment-windows.yml']
 permissions:
   contents: read
@@ -30,8 +30,26 @@ jobs:
         shell: pwsh
         run: |
           $scratch = Join-Path $env:RUNNER_TEMP ("blood-" + [Guid]::NewGuid().ToString("N").Substring(0,8))
-          & pwsh -NoProfile -File .\tools\blood\windows\example\run-hosted.ps1 -Profile new-024-candidate -HostLabel '${{ matrix.runner }}' -Scratch $scratch
+          & pwsh -NoProfile -File .\tools\blood\windows\example\run-hosted.ps1 -Profile migration-028 -HostLabel '${{ matrix.runner }}' -Scratch $scratch
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & pwsh -NoProfile -File .\tools\blood\components\run-component-hosted.ps1 -Profile genome-oracle-024 -HostLabel '${{ matrix.runner }}' -Scratch $scratch -Checkout $env:GITHUB_WORKSPACE
+          & pwsh -NoProfile -File .\tools\blood\components\run-component-hosted.ps1 -Profile genome-oracle-028 -HostLabel '${{ matrix.runner }}' -Scratch $scratch -Checkout $env:GITHUB_WORKSPACE
           exit $LASTEXITCODE
 # Native ARM64 is not qualified. No publishing, tag, release or upload steps.
+  linux-component-known-answer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Test pinned Linux release archive on unchanged package
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/blood-0.0.28-linux-x86_64.tar.gz"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --output "$archive" https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-linux-x86_64.tar.gz
+          python tools/blood/components/qualify_linux.py "$GITHUB_WORKSPACE" "$archive" genome

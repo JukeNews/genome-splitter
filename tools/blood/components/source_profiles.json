@@ -26,7 +26,7 @@
           "experimental": true,
           "execution_verified": false,
           "native_arm64_supported": false,
-          "foundation_pins_sha256": "0130cf8360fa5a2d3b58a890e3c5d4d800aead2dfdae6331cf9c20021a86dc8a"
+          "foundation_pins_sha256": "41c6a2003d03a1163a5f2e6205da4b59e06e11c8707cb06fa7eb224730b951bb"
         }
       }
     },
@@ -55,7 +55,7 @@
           "experimental": true,
           "execution_verified": false,
           "native_arm64_supported": false,
-          "foundation_pins_sha256": "0130cf8360fa5a2d3b58a890e3c5d4d800aead2dfdae6331cf9c20021a86dc8a"
+          "foundation_pins_sha256": "41c6a2003d03a1163a5f2e6205da4b59e06e11c8707cb06fa7eb224730b951bb"
         }
       }
     },
@@ -85,7 +85,36 @@
           "experimental": true,
           "execution_verified": false,
           "native_arm64_supported": false,
-          "foundation_pins_sha256": "0130cf8360fa5a2d3b58a890e3c5d4d800aead2dfdae6331cf9c20021a86dc8a"
+          "foundation_pins_sha256": "41c6a2003d03a1163a5f2e6205da4b59e06e11c8707cb06fa7eb224730b951bb"
+        }
+      }
+    },
+    "genome-oracle-028": {
+      "repo": "JukeNews/genome-splitter",
+      "source_pin": {
+        "base": "b2bc00af2e25fbd5fd7555d89a80755b1c767212",
+        "candidate": "89501c6ec40333652986c847540e51143de2ee07"
+      },
+      "source_sha256": {
+        "LICENSE": "78fefd8c43863fbf2f9e37f40c163fe71b9c03beea7d7868e9b54700f6e1a3e4",
+        "blood/byte_budget_core/lib.blood": "b06ee81519d253814713bb360240403e2e5a37b68db1fc76bf8987042ca7ceca",
+        "blood/byte_budget_core/package.blood": "e93014bf5b26fff75ad70a19edb347bc2b01ce9f53e68ebee9b498a5a396b176",
+        "blood/byte_budget_core/native_parity.py": "51eeb45748b84da435d7ab7a71959b3dd2e57d4e80b241fcb519a85eaeac1530",
+        "blood/byte_budget_core/README.md": "ffafea6d5f609845b24bba0e92e689fb1643c1e57967c9eab2bf6b1bf5f8a9c0"
+      },
+      "compiler_pin": {
+        "version": "0.0.28",
+        "linux_archive_sha256": "6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b",
+        "linux_compiler_sha256": "988ce52183d0709b86602a9cc49d8a83282b25a636c196c384806868568cba10",
+        "scope": "Source-pinned platform canary. A green run is required separately on each route.",
+        "windows_static_pin": {
+          "archive_sha256": "096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b",
+          "archive_bytes": 129425723,
+          "blood_exe_sha256": "e2a1d678905cff4d0b4b49f8431a51142958643cea372db82a0faef96617b911",
+          "abi": "x86_64-pc-windows-msvc",
+          "experimental": true,
+          "native_arm64_supported": false,
+          "foundation_pins_sha256": "41c6a2003d03a1163a5f2e6205da4b59e06e11c8707cb06fa7eb224730b951bb"
         }
       }
     }
