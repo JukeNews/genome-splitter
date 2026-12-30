@@ -45,14 +45,7 @@ $Receipt = Join-Path $Output 'receipt.json'
 if (Test-Path -LiteralPath $Receipt) {
   $r = Get-Content -LiteralPath $Receipt -Raw | ConvertFrom-Json
   $stage = if ($r.current_stage) { [string]$r.current_stage } else { 'initialization-or-complete' }
-  if ($stage -notmatch '^[a-zA-Z0-9./-]{1,80}
-  Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value '### Experimental component Windows known-answer (not full application/release certification)'
-  Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value '~~~json'
-  Get-Content -LiteralPath $Receipt | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
-  Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value '~~~'
-}
-exit $Status
-) { $stage = 'unspecified' }
+  if ($stage -notmatch '\A[a-zA-Z0-9./-]{1,80}\z') { $stage = 'unspecified' }
   Write-Host ("Verified gate state: stage={0} result={1} exit={2} osError={3}" -f $stage,$r.qualification,$Status,$r.windows_error_code)
 }
 if ($env:GITHUB_STEP_SUMMARY -and (Test-Path -LiteralPath $Receipt)) {
