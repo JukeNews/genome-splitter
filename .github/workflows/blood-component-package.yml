@@ -1,0 +1,82 @@
+name: Blood 0.0.28 source package smoke
+on:
+  push:
+    branches: ['blood/byte-budget-package-028']
+    paths: ['blood/byte_budget_core/BUILD-028.md', 'tools/blood/components/package_component.py', '.github/workflows/blood-component-package.yml']
+permissions:
+  contents: read
+jobs:
+  packaged-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - name: Preserve exact source byte endings on fresh runner
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          architecture: x64
+          python-version: '3.12'
+      - name: Build and test from the packaged source (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/blood-0.0.28-linux-x86_64.tar.gz"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --output "$p" https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-linux-x86_64.tar.gz
+          kit="$RUNNER_TEMP/source.zip"
+          unpack="$RUNNER_TEMP/extracted source"
+          out="$RUNNER_TEMP/final output"
+          python tools/blood/components/package_component.py pack --kind genome --zip "$kit"
+          python -m zipfile -e "$kit" "$unpack"
+          python "$unpack/tools/blood/components/package_component.py" build --kind genome --archive "$p" --out "$out"
+          test -f "$out/libbyte_budget-linux-x86_64.so" && test -f "$out/byte_budget.h"
+          python -c 'import json, pathlib,sys,hashlib; p=pathlib.Path(sys.argv[1]); r=json.loads((p/"build-receipt.json").read_bytes()); assert all(hashlib.sha256((p/n).read_bytes()).hexdigest()==h for n,h in r["output_sha256"].items())' "$out"
+          # Reuse and wrong-platform archives must not generate a success.
+          if python "$unpack/tools/blood/components/package_component.py" build --kind genome --archive "$p" --out "$out"; then exit 17; fi
+          if python "$unpack/tools/blood/components/package_component.py" build --kind genome --archive "$kit" --out "$RUNNER_TEMP/rejected"; then exit 18; fi
+          test ! -e "$RUNNER_TEMP/rejected"
+      - name: Build and test from the packaged source (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (!$vs) { throw 'Visual Studio x64 target unavailable' }
+          $cmd = Join-Path $vs 'Common7\Tools\VsDevCmd.bat'
+          $setup = 'call "{0}" -no_logo -arch=x64 -host_arch=x64 >nul && set' -f $cmd
+          $lines = & $env:ComSpec /d /c $setup
+          if ($LASTEXITCODE -ne 0) { throw 'x64 C++ setup failed' }
+          $allow = 'PATH','INCLUDE','LIB','LIBPATH','VSINSTALLDIR','VCINSTALLDIR','VCToolsInstallDir','WindowsSdkDir','WindowsSDKVersion','UniversalCRTSdkDir','UCRTVersion','VSCMD_ARG_TGT_ARCH'
+          foreach ($line in $lines) { if ($line -match '^([^=]+)=(.*)$' -and $allow -contains $Matches[1]) { [Environment]::SetEnvironmentVariable($Matches[1],$Matches[2],'Process') } }
+          $py = Join-Path $env:pythonLocation 'python.exe'
+          $archive = Join-Path $env:RUNNER_TEMP 'blood-0.0.28-windows-x86_64.zip'
+          Invoke-WebRequest -Uri 'https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-windows-x86_64.zip' -OutFile $archive
+          $zip = Join-Path $env:RUNNER_TEMP 'source.zip'
+          $unpack = Join-Path $env:RUNNER_TEMP 'extracted source'
+          $out = Join-Path $env:RUNNER_TEMP 'final output'
+          & $py tools/blood/components/package_component.py pack --kind genome --zip $zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $py -m zipfile -e $zip $unpack
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $builder = Join-Path $unpack 'tools/blood/components/package_component.py'
+          & $py $builder build --kind genome --archive $archive --out $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path -LiteralPath (Join-Path $out "byte_budget-windows-x64.dll")) -or !(Test-Path -LiteralPath (Join-Path $out "byte_budget.h"))) { throw "Missing DLL/header" }
+          & $py -c 'import json,pathlib,sys,hashlib; p=pathlib.Path(sys.argv[1]); r=json.loads((p/"build-receipt.json").read_bytes()); assert all(hashlib.sha256((p/n).read_bytes()).hexdigest()==h for n,h in r["output_sha256"].items())' $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $py $builder build --kind genome --archive $archive --out $out
+          if ($LASTEXITCODE -eq 0) { exit 17 }
+          $rejected = Join-Path $env:RUNNER_TEMP 'rejected'
+          & $py $builder build --kind genome --archive $zip --out $rejected
+          if ($LASTEXITCODE -eq 0 -or (Test-Path -LiteralPath $rejected)) { exit 18 }
+          exit 0
+# No artifact upload, no tag, no release, no publishing.
