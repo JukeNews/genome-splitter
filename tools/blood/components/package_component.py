@@ -3,7 +3,7 @@
 Only the exact upstream release archive and local checked source are accepted.
 No installer, network call, production integration, or release upload.
 """
-import argparse,hashlib,json,os,platform,re,shutil,subprocess,sys,tarfile,tempfile,zipfile
+import argparse,hashlib,io,json,os,platform,re,shutil,subprocess,sys,tarfile,tempfile,zipfile
 from pathlib import Path
 from pack_source import PROFILES,source_bytes,sha
 from windows_component_gate import xeno_fixtures,validate_genome_report
@@ -23,6 +23,30 @@ SHARED=("tools/blood/components/package_component.py","tools/blood/components/pa
         "tools/blood/windows/pe_probe.py","tools/blood/windows/stage_archive.py",
         "tools/blood/windows/UPSTREAM-MIT.txt")
 GENOME_EVIDENCE="tools/blood/components/evidence/genome-024-parity.json"
+# Independent pins for all shared source/build helpers, not self-certifying manifest values.
+SHARED_PINS={
+    "genome": {
+        "tools/blood/components/evidence/genome-024-parity.json": "f34af34a69429a17329982ab4561bc2fdf7176b498de677555c07ba8f9c18f57",
+        "tools/blood/components/pack_source.py": "e6f3c17dfd8d899b8ae87784994bb8a56481e91931d238a3a263628f1548854a",
+        "tools/blood/components/source_profiles.json": "9f6ec7efd65046ab07c002145e63e33c44a3522294e822a7b02586590d168ef4",
+        "tools/blood/components/windows_component_gate.py": "30ac7cd875f71f25acf3abab19710df4920975d9c47a381c7bf12fc9d8dbc3d9",
+        "tools/blood/components/windows_component_hooks.py": "f77fd8a60ffec95d46b12069e6adf142b1f194fdff3ffc9bf5b91ee842475bad",
+        "tools/blood/windows/UPSTREAM-MIT.txt": "b1fe69afe2f6fe0884efc8936dab69bbdf3a319b3828a965ee1304fbd6a60021",
+        "tools/blood/windows/pe_probe.py": "d7be789fff9b3d47cc5b3a2ec03e93c7d070e69f0137e1fa888ee918247dd953",
+        "tools/blood/windows/pins-windows.json": "41c6a2003d03a1163a5f2e6205da4b59e06e11c8707cb06fa7eb224730b951bb",
+        "tools/blood/windows/stage_archive.py": "c75ba1f6cd11c2289af0c4dcf1ba6ad1ebe89a56c54ee340159e3ee6c7c69533"
+    },
+    "xeno": {
+        "tools/blood/components/pack_source.py": "e6f3c17dfd8d899b8ae87784994bb8a56481e91931d238a3a263628f1548854a",
+        "tools/blood/components/source_profiles.json": "32c293e55ff4d049266b00d3281a6881b0f2721d51601226933b4a3978a0cee4",
+        "tools/blood/components/windows_component_gate.py": "30ac7cd875f71f25acf3abab19710df4920975d9c47a381c7bf12fc9d8dbc3d9",
+        "tools/blood/components/windows_component_hooks.py": "f77fd8a60ffec95d46b12069e6adf142b1f194fdff3ffc9bf5b91ee842475bad",
+        "tools/blood/windows/UPSTREAM-MIT.txt": "b1fe69afe2f6fe0884efc8936dab69bbdf3a319b3828a965ee1304fbd6a60021",
+        "tools/blood/windows/pe_probe.py": "d7be789fff9b3d47cc5b3a2ec03e93c7d070e69f0137e1fa888ee918247dd953",
+        "tools/blood/windows/pins-windows.json": "41c6a2003d03a1163a5f2e6205da4b59e06e11c8707cb06fa7eb224730b951bb",
+        "tools/blood/windows/stage_archive.py": "c75ba1f6cd11c2289af0c4dcf1ba6ad1ebe89a56c54ee340159e3ee6c7c69533"
+    }
+}
 def need(ok,message):
     if not ok: raise ValueError(message)
 def hashfile(p):
@@ -38,6 +62,7 @@ def data(kind):
     d={n:source_bytes(ROOT,n,h) for n,h in p["source_sha256"].items()}
     for n in (*SHARED,folder+"/BUILD-028.md")+( (GENOME_EVIDENCE,) if kind=="genome" else ()):
         d[n]=exact_path(n).read_bytes()
+    need(all(sha(d[n])==h for n,h in SHARED_PINS[kind].items()),"packaged helper differs from independently qualified source")
     lock=sha(d["tools/blood/windows/pins-windows.json"])
     need(lock==p["compiler_pin"]["windows_static_pin"]["foundation_pins_sha256"],"foundation lock mismatch")
     manifest={"profile":prof,"component":kind,"version":"0.0.28","scope":"experimental standalone component, not full application or native ARM64",
@@ -46,20 +71,26 @@ def data(kind):
     return d,manifest
 def pack(kind,dest):
     d,m=data(kind)
-    need(not dest.exists() and dest.is_absolute() and dest.suffix==".zip","choose a new .zip path")
+    need(not dest.exists() and dest.is_absolute() and dest.suffix==".zip" and not dest.is_relative_to(ROOT),"choose a new .zip path outside source")
     entries={**d,"MANIFEST.json":(json.dumps(m,indent=2,sort_keys=True)+"\n").encode()}
-    with zipfile.ZipFile(dest,"x",compression=zipfile.ZIP_DEFLATED) as f:
+    # Fixed creator-system and uncompressed bytes avoid host-specific ZIP metadata
+    # and version-dependent DEFLATE encoders. The source kit is still small.
+    stream=io.BytesIO()
+    with zipfile.ZipFile(stream,"w",compression=zipfile.ZIP_STORED) as f:
         for n,b in sorted(entries.items()):
-            x=zipfile.ZipInfo(n,date_time=(1980,1,1,0,0,0));x.external_attr=0o100644<<16;x.compress_type=zipfile.ZIP_DEFLATED
+            x=zipfile.ZipInfo(n,date_time=(1980,1,1,0,0,0));x.create_system=3;x.external_attr=0o100644<<16;x.compress_type=zipfile.ZIP_STORED
             f.writestr(x,b)
-    with zipfile.ZipFile(dest) as f:
+    raw=stream.getvalue()
+    with zipfile.ZipFile(io.BytesIO(raw)) as f:
         need(f.testzip() is None and sorted(f.namelist())==sorted(entries) and all(f.read(n)==b for n,b in entries.items()),"ZIP member identity differs")
-    print("Source-only kit:",hashfile(dest),len(entries),flush=True)
+    with dest.open("xb") as f:f.write(raw)
+    need(hashfile(dest)==sha(raw),"saved archive differs")
+    print("Source-only kit:",sha(raw),len(entries),flush=True)
 def process(argv,cwd,env,timeout=180):
     r=subprocess.run([str(x) for x in argv],env=env,cwd=cwd,capture_output=True,timeout=timeout)
     return r.returncode,r.stdout,r.stderr
 def build(kind,archive,out):
-    need(sys.platform in BANNERS and platform.machine().lower() in ("x86_64","amd64"),"use x64 Python on supported OS (native ARM64 not qualified)")
+    need(sys.platform in BANNERS and (sys.platform=="win32" or platform.machine().lower()=="x86_64"),"use x64 Python on supported OS (native ARM64 not qualified)")
     need(out.is_absolute() and not out.exists() and out.parent.is_dir() and not out.is_relative_to(ROOT),"choose a new output outside kit")
     d,manifest=data(kind)
     if (ROOT/"MANIFEST.json").exists():
@@ -77,9 +108,12 @@ def build(kind,archive,out):
         need(os.environ.get("VSCMD_ARG_TGT_ARCH")=="x64" and shutil.which("lld-link.exe"),"x64 MSVC Developer Command Prompt and lld-link required")
         sys.path.insert(0,str(KIT))
         from stage_archive import stage
-        from pe_probe import X64,inspect,query_process
+        from pe_probe import X64,ARM64,inspect,query_process,classify
         c=query_process()
-        need(inspect(c["image_path"])["machine"]==X64,"Python x64 required")
+        need(c["host_machine"] in (X64,ARM64),"unsupported native Windows host")
+        # Check the real x64 Python process image rather than platform.machine,
+        # whose reported string can vary on an ARM64 host under emulation.
+        arch=classify(c["host_machine"],c["reported_process_machine"],inspect(c["image_path"]),expected_machine=X64)
     with tempfile.TemporaryDirectory(prefix=".blood-component-",dir=out.parent) as base:
         tmp=Path(base);rt=tmp/"tools";pkg=tmp/"package";pkg.mkdir()
         if windows:
@@ -115,7 +149,7 @@ def build(kind,archive,out):
         need(rc==0 and product.is_file(),"release component build failed")
         if windows:
             im=inspect(product);need(im["machine"]==X64 and im["dll"]==(kind=="genome") and im["hybrid_evidence"] not in ("explicit-machine-tag","CHPE-metadata-present"),"product PE/ABI mismatch")
-            architecture="x64 on ARM64 compatibility" if c["host_machine"]==0xAA64 else "native Windows x64"
+            architecture="x64 on ARM64 compatibility" if arch["route"]=="windows-x64-on-arm64-compatibility" else "native Windows x64"
         else:
             elf=product.read_bytes()[:20];need(elf[:6]==b"\x7fELF\x02\x01" and elf[18:20]==b"\x3e\x00","product not Linux x86-64")
             architecture="Linux x86-64"
@@ -140,13 +174,21 @@ def build(kind,archive,out):
         for n,b in files.items():need((pkg/n).read_bytes()==b,"staged package source changed")
         out.mkdir()
         shutil.copy2(product,out/name)
-        if kind=="genome":shutil.copy2(header,out/header.name)
-        (out/"LICENSE").write_bytes(d["LICENSE"]);(out/"BUILD-028.md").write_bytes(d[folder+"/BUILD-028.md"])
+        need(hashfile(out/name)==p_sha,"copied product differs from tested bytes")
+        if kind=="genome":
+            shutil.copy2(header,out/header.name)
+            need(hashfile(out/header.name)==hashfile(header),"copied ABI header differs")
+        (out/"LICENSE").write_bytes(d["LICENSE"])
         for f,dest in (("LICENSE","BLOOD-LICENSE.txt"),("THIRD-PARTY-NOTICES.md","BLOOD-THIRD-PARTY-NOTICES.md"),("UNICODE-LICENSE.txt","BLOOD-UNICODE-LICENSE.txt")):
             shutil.copy2(rt/f,out/dest)
+            need(hashfile(out/dest)==hashfile(rt/f),"copied runtime license or notice differs")
         receipt={"component":kind,"scope":manifest["scope"],"source_pin":manifest["source_pin"],"architecture":architecture,"compiler":BANNERS[host],"input_archive_sha256":want,"compiler_sha256":before,"compiler_gates":passed,"component_smoke":smoke,
+                 "entry_point":("The package is a DLL/.so; use the supplied C header and registered-thread ABI, not an executable." if kind=="genome" else "Run "+name+" stage 0; expected: Idle -> Presence legal=true"),
                  "output_sha256":{f.name:hashfile(f) for f in sorted(out.iterdir()) if f.is_file()}}
         (out/"build-receipt.json").write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n",encoding="utf-8")
+        sums="".join(hashfile(f)+"  "+f.name+"\n" for f in sorted(out.iterdir()) if f.is_file())
+        # Exact checksum bytes are uniform on Windows and Linux.
+        (out/"SHA256SUMS.txt").write_bytes(sums.encode("ascii"))
         print("PASS:",architecture,kind,name,p_sha,json.dumps(smoke,sort_keys=True),flush=True)
 def main():
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest="action",required=True)

@@ -1,7 +1,7 @@
 name: Blood 0.0.28 source package smoke
 on:
   push:
-    branches: ['blood/byte-budget-package-028']
+    branches: ['blood/byte-budget-package-028-r2']
     paths: ['blood/byte_budget_core/BUILD-028.md', 'tools/blood/components/package_component.py', '.github/workflows/blood-component-package.yml']
 permissions:
   contents: read
@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, windows-2025]
+        runner: [ubuntu-24.04, windows-2025, windows-11-arm]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
@@ -35,6 +35,7 @@ jobs:
           unpack="$RUNNER_TEMP/extracted source"
           out="$RUNNER_TEMP/final output"
           python tools/blood/components/package_component.py pack --kind genome --zip "$kit"
+          echo '8128b52f257aa1174b3d4166bf10a93733da6329c08a25d605a5b263942110f4  '"$kit" | sha256sum -c -
           python -m zipfile -e "$kit" "$unpack"
           python "$unpack/tools/blood/components/package_component.py" build --kind genome --archive "$p" --out "$out"
           test -f "$out/libbyte_budget-linux-x86_64.so" && test -f "$out/byte_budget.h"
@@ -52,7 +53,8 @@ jobs:
           $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
           if (!$vs) { throw 'Visual Studio x64 target unavailable' }
           $cmd = Join-Path $vs 'Common7\Tools\VsDevCmd.bat'
-          $setup = 'call "{0}" -no_logo -arch=x64 -host_arch=x64 >nul && set' -f $cmd
+          $hostArch = if ('${{ matrix.runner }}' -eq 'windows-11-arm') { 'arm64' } else { 'x64' }
+          $setup = 'call "{0}" -no_logo -arch=x64 -host_arch={1} >nul && set' -f $cmd,$hostArch
           $lines = & $env:ComSpec /d /c $setup
           if ($LASTEXITCODE -ne 0) { throw 'x64 C++ setup failed' }
           $allow = 'PATH','INCLUDE','LIB','LIBPATH','VSINSTALLDIR','VCINSTALLDIR','VCToolsInstallDir','WindowsSdkDir','WindowsSDKVersion','UniversalCRTSdkDir','UCRTVersion','VSCMD_ARG_TGT_ARCH'
@@ -65,6 +67,7 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'final output'
           & $py tools/blood/components/package_component.py pack --kind genome --zip $zip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '8128b52f257aa1174b3d4166bf10a93733da6329c08a25d605a5b263942110f4') { throw 'Canonical source kit differs from reviewed bytes' }
           & $py -m zipfile -e $zip $unpack
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $builder = Join-Path $unpack 'tools/blood/components/package_component.py'
@@ -79,4 +82,33 @@ jobs:
           & $py $builder build --kind genome --archive $zip --out $rejected
           if ($LASTEXITCODE -eq 0 -or (Test-Path -LiteralPath $rejected)) { exit 18 }
           exit 0
-# No artifact upload, no tag, no release, no publishing.
+      - name: Verify only exact product, notices and receipts will be uploaded
+        shell: python
+        run: |
+          import hashlib, json, os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])/"final output"
+          win=os.environ["RUNNER_OS"]=="Windows"
+          product=("byte_budget-windows-x64.dll" if win else "libbyte_budget-linux-x86_64.so")
+          names={product,"LICENSE","BLOOD-LICENSE.txt","BLOOD-THIRD-PARTY-NOTICES.md","BLOOD-UNICODE-LICENSE.txt","byte_budget.h","build-receipt.json","SHA256SUMS.txt"}
+          entries={p.name:p for p in root.iterdir()}
+          assert set(entries)==names and all(p.is_file() and not p.is_symlink() for p in entries.values())
+          digest=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+          expected={n:digest(p) for n,p in sorted(entries.items()) if n!="SHA256SUMS.txt"}
+          assert entries["SHA256SUMS.txt"].read_bytes()==("".join(h+"  "+n+"\n" for n,h in expected.items())).encode("ascii")
+          report=json.loads(entries["build-receipt.json"].read_bytes())
+          assert report["output_sha256"]=={n:h for n,h in expected.items() if n!="build-receipt.json"}
+          assert report["architecture"]==("Linux x86-64" if not win else ("x64 on ARM64 compatibility" if "${{ matrix.runner }}"=="windows-11-arm" else "native Windows x64"))
+          assert ("0.0.28" in report["compiler"]) and report["component"]=="genome"
+          print("Release-candidate exact contents",json.dumps(expected,sort_keys=True),flush=True)
+      - name: Upload qualified original component only (not a GitHub release)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: genome-byte-budget-blood-028-${{ matrix.runner }}
+          path: ${{ runner.temp }}/final output/
+          archive: true
+          if-no-files-found: error
+          include-hidden-files: false
+          overwrite: false
+          retention-days: 7
+# Isolated CI artifacts only; no tags, releases, deployments, secret access or default branch edits.
