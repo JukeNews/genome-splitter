@@ -35,7 +35,7 @@ jobs:
           unpack="$RUNNER_TEMP/extracted source"
           out="$RUNNER_TEMP/final output"
           python tools/blood/components/package_component.py pack --kind genome --zip "$kit"
-          echo '8128b52f257aa1174b3d4166bf10a93733da6329c08a25d605a5b263942110f4  '"$kit" | sha256sum -c -
+          echo 'a5aae9b40497c59c745932591a4678e77d3e25dad2b15dc83a9dd6a71a16a2a2  '"$kit" | sha256sum -c -
           python -m zipfile -e "$kit" "$unpack"
           python "$unpack/tools/blood/components/package_component.py" build --kind genome --archive "$p" --out "$out"
           test -f "$out/libbyte_budget-linux-x86_64.so" && test -f "$out/byte_budget.h"
@@ -67,7 +67,7 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'final output'
           & $py tools/blood/components/package_component.py pack --kind genome --zip $zip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '8128b52f257aa1174b3d4166bf10a93733da6329c08a25d605a5b263942110f4') { throw 'Canonical source kit differs from reviewed bytes' }
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'a5aae9b40497c59c745932591a4678e77d3e25dad2b15dc83a9dd6a71a16a2a2') { throw 'Canonical source kit differs from reviewed bytes' }
           & $py -m zipfile -e $zip $unpack
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $builder = Join-Path $unpack 'tools/blood/components/package_component.py'

@@ -186,7 +186,7 @@ def build(kind,archive,out):
                  "entry_point":("The package is a DLL/.so; use the supplied C header and registered-thread ABI, not an executable." if kind=="genome" else "Run "+name+" stage 0; expected: Idle -> Presence legal=true"),
                  "output_sha256":{f.name:hashfile(f) for f in sorted(out.iterdir()) if f.is_file()}}
         (out/"build-receipt.json").write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n",encoding="utf-8")
-        sums="".join(hashfile(f)+"  "+f.name+"\n" for f in sorted(out.iterdir()) if f.is_file())
+        sums="".join(hashfile(f)+"  "+f.name+"\n" for f in sorted(out.iterdir(),key=lambda item:item.name) if f.is_file())
         # Exact checksum bytes are uniform on Windows and Linux.
         (out/"SHA256SUMS.txt").write_bytes(sums.encode("ascii"))
         print("PASS:",architecture,kind,name,p_sha,json.dumps(smoke,sort_keys=True),flush=True)
