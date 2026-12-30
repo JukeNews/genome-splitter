@@ -1,0 +1,57 @@
+namespace byte_budget
+
+// Pure generic size-boundary predicate. All numbers are byte counts from a
+// trusted host, never record text, file paths, identifiers or biological data.
+// Check before subtraction so no input can wrap cumulative arithmetic.
+pub fn fits_budget(limit: u64, metadata_bytes: u64, fixed_bytes: u64, used_bytes: u64, next_bytes: u64) -> bool {
+    if metadata_bytes > limit { return false }
+    let after_metadata = limit - metadata_bytes
+    if fixed_bytes > after_metadata { return false }
+    let after_fixed = after_metadata - fixed_bytes
+    if used_bytes > after_fixed { return false }
+    next_bytes <= after_fixed - used_bytes
+}
+
+// Numeric ABI only: 1 fits, 2 exceeds, 0 is invalid/trap (never a normal output).
+// The isolated host verifies the generated compiler-specific trap query.
+@export("chunk_byte_budget_decision_v1")
+pub fn decision(limit: u64, metadata_bytes: u64, fixed_bytes: u64, used_bytes: u64, next_bytes: u64) -> u32 {
+    if fits_budget(limit, metadata_bytes, fixed_bytes, used_bytes, next_bytes) { 1 } else { 2 }
+}
+
+test "zeros, equality and one over" {
+    assert fits_budget(0, 0, 0, 0, 0)
+    assert !fits_budget(0, 1, 0, 0, 0)
+    assert fits_budget(120, 55, 16, 30, 19)
+    assert !fits_budget(120, 55, 16, 30, 20)
+    assert !fits_budget(120, 56, 16, 30, 19)
+    assert decision(120, 55, 16, 30, 19) == 1
+    assert decision(120, 55, 16, 30, 20) == 2
+}
+
+test "unsigned maximum and no wrap" {
+    let top: u64 = 18446744073709551615
+    assert fits_budget(top, top, 0, 0, 0)
+    assert !fits_budget(top, top, 1, 0, 0)
+    assert !fits_budget(top, 1, top, 0, 0)
+    assert !fits_budget(top, 1, 1, top, 0)
+    assert !fits_budget(top, 0, 0, top, 1)
+    assert fits_budget(top, top - 11, 4, 3, 4)
+    assert !fits_budget(top, top - 11, 4, 3, 5)
+}
+
+test "exhaustive small domain generic lengths" {
+    let bound: u64 = 6
+    for cap in 0..bound {
+        for meta in 0..bound {
+            for fixed in 0..bound {
+                for used in 0..bound {
+                    for next in 0..bound {
+                        assert fits_budget(cap, meta, fixed, used, next) == (meta + fixed + used + next <= cap)
+                    }
+                }
+            }
+        }
+    }
+}
+

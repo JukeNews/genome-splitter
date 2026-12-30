@@ -1,0 +1,65 @@
+{
+  "scope": "pure numeric synthetic fixtures only; no files or data handled by library",
+  "library_sha256": "6f6353de2afb6de9885af9a4750b113af51797b9935e7ec72c8a250f986a06de",
+  "total_cases": 130901,
+  "stages": {
+    "small_exhaustive": {
+      "cases": 7776,
+      "fits": 252,
+      "exceeds": 7524,
+      "stream_sha256": "6307e90ab7573a48be243cfee2ea13211004efb0add30b034cc65b1a63bf641c",
+      "traps": 0
+    },
+    "full_width_edges": {
+      "cases": 3125,
+      "fits": 304,
+      "exceeds": 2821,
+      "stream_sha256": "187b321646967a018a0a673c2efcc479a5824a01ebc9d816db847512e1c543c2",
+      "traps": 0
+    },
+    "uniform_64bit": {
+      "cases": 50000,
+      "fits": 440,
+      "exceeds": 49560,
+      "stream_sha256": "9e0b527cd0e21ab92eb271e0a400aa11f9b299cf88e96b98eafc7ef90bba5582",
+      "traps": 0
+    },
+    "exact_and_neighbor_boundaries": {
+      "cases": 60000,
+      "fits": 40000,
+      "exceeds": 20000,
+      "stream_sha256": "c5572ef25a7c30c96569f16d06868dd9d3611eab9ea7fe82fb017af3fa1bc9f5",
+      "traps": 0
+    },
+    "parallel_threads": [
+      {
+        "cases": 2500,
+        "fits": 1667,
+        "exceeds": 833,
+        "stream_sha256": "4da8b79725599d8a638ba2f80cb8c6591112c3ad1663352616efd9b09f51d2b8",
+        "traps": 0
+      },
+      {
+        "cases": 2500,
+        "fits": 1667,
+        "exceeds": 833,
+        "stream_sha256": "160705e28cd75ef1046beb8792a59b4ea1098b4fdbcd2934fa4de2a209e52281",
+        "traps": 0
+      },
+      {
+        "cases": 2500,
+        "fits": 1667,
+        "exceeds": 833,
+        "stream_sha256": "c0bff214de711c4bd61c0b42428048d724b729e7a1ce30a3a39d93c27b553e1c",
+        "traps": 0
+      },
+      {
+        "cases": 2500,
+        "fits": 1667,
+        "exceeds": 833,
+        "stream_sha256": "8937e3d4cea14d14389c1c0b90963b49d2e70861cf4ca5d48a6eedcd02e6d6ea",
+        "traps": 0
+      }
+    ]
+  }
+}

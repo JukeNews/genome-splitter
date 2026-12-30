@@ -1,0 +1,5 @@
+Package {
+    name: "byte_budget_probe"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["chunk_byte_budget_decision_v1"] }
+}

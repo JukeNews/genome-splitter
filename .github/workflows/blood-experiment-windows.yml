@@ -1,0 +1,37 @@
+# REVIEW ONLY, not installed or run. Both actual stages must pass.
+name: Experimental Blood Windows component known-answer
+on:
+  push:
+    branches: ['blood/byte-budget-oracle-024']
+    paths: ['blood/**', 'tools/blood/**', '.github/workflows/blood-experiment-windows.yml']
+permissions:
+  contents: read
+jobs:
+  component-known-answer:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, windows-11-arm]
+    steps:
+      - name: Preserve source bytes on disposable runner
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Exact compiler fixture then distinct component known-answer
+        shell: pwsh
+        run: |
+          $scratch = Join-Path $env:RUNNER_TEMP ("blood-" + [Guid]::NewGuid().ToString("N").Substring(0,8))
+          & pwsh -NoProfile -File .\tools\blood\windows\example\run-hosted.ps1 -Profile new-024-candidate -HostLabel '${{ matrix.runner }}' -Scratch $scratch
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & pwsh -NoProfile -File .\tools\blood\components\run-component-hosted.ps1 -Profile genome-oracle-024 -HostLabel '${{ matrix.runner }}' -Scratch $scratch -Checkout $env:GITHUB_WORKSPACE
+          exit $LASTEXITCODE
+# Native ARM64 is not qualified. No publishing, tag, release or upload steps.
