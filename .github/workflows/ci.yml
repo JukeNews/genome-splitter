@@ -2,6 +2,9 @@ name: CI
 
 on:
   push:
+    branches-ignore:
+      - 'verify/genome-native-arm64-package-028'
+    tags: ['**']
   pull_request:
 
 permissions:
