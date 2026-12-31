@@ -188,7 +188,6 @@ fn staged_target_path(exe: &Path) -> PathBuf {
 
 fn replace_executable(current_exe: &Path, new_binary: &Path) -> Result<()> {
     let staged = staged_target_path(current_exe);
-    let backup = old_backup_path(current_exe);
     fs::copy(new_binary, &staged).context("failed to stage updated binary")?;
 
     #[cfg(unix)]
@@ -202,6 +201,7 @@ fn replace_executable(current_exe: &Path, new_binary: &Path) -> Result<()> {
 
     #[cfg(windows)]
     {
+        let backup = old_backup_path(current_exe);
         if backup.exists() {
             let _ = fs::remove_file(&backup);
         }
