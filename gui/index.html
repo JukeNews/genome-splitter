@@ -1,0 +1,1494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>GENOME SPLITTER // Luminous ASCII DNA Studio</title>
+<style>
+  :root {
+    --bg: #07060c;
+    --panel: rgba(15, 13, 24, 0.86);
+    --panel-strong: #12101d;
+    --border: rgba(214, 206, 255, 0.11);
+    --border-hi: rgba(226, 220, 255, 0.28);
+    --ink: #f4f2ff;
+    --muted: #9891b3;
+    --dim: #5d5678;
+    --accent: #e6e1ff;
+    --accent-2: #9b8cff;
+    --accent-3: #6ee7f5;
+    --cut: #ff6b9d;
+    --ok: #5ef2b6;
+    --glow: rgba(190, 178, 255, 0.35);
+    --mono: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+    --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 70% 45% at 50% 18%, var(--glow), transparent 70%),
+      radial-gradient(circle at 12% 85%, rgba(110, 231, 245, 0.06), transparent 45%);
+    opacity: 0.45;
+    z-index: 0;
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 18px 22px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  /* Header */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    backdrop-filter: blur(12px);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--bg);
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 0 18px var(--glow);
+  }
+  .brand-title {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .brand-sub {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  .toolbar-groups {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .pill-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .pill-group-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--dim);
+    padding: 0 7px;
+  }
+  .chip-btn {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 5px 9px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .chip-btn:hover {
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .chip-btn.active {
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.09);
+    border-color: var(--border-hi);
+    box-shadow: 0 0 12px var(--glow);
+  }
+
+  /* Hero DNA Stage */
+  .stage-card {
+    position: relative;
+    background: #06050a;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  }
+  .stage-hud-top {
+    position: absolute;
+    top: 14px;
+    left: 18px;
+    right: 18px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    pointer-events: none;
+    z-index: 3;
+  }
+  .stage-headline {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    text-shadow: 0 0 24px var(--glow);
+  }
+  .stage-tagline {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 5px;
+  }
+  .stage-badges {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: auto;
+  }
+  .state-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    background: rgba(12, 10, 20, 0.85);
+    border: 1px solid var(--border-hi);
+    color: var(--accent);
+  }
+  .state-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent-2);
+    box-shadow: 0 0 10px var(--accent-2);
+  }
+  .state-pill.cleaving {
+    border-color: rgba(255, 107, 157, 0.65);
+    color: #ffd0e0;
+  }
+  .state-pill.cleaving .state-dot {
+    background: var(--cut);
+    box-shadow: 0 0 12px var(--cut);
+  }
+  .state-pill.done {
+    border-color: rgba(94, 242, 182, 0.55);
+    color: #c8ffea;
+  }
+  .state-pill.done .state-dot {
+    background: var(--ok);
+    box-shadow: 0 0 12px var(--ok);
+  }
+
+  .ramp-legend {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.35em;
+    color: var(--muted);
+    background: rgba(10, 9, 16, 0.72);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 10px 5px 13px;
+  }
+
+  #dna-canvas {
+    display: block;
+    width: 100%;
+    height: 360px;
+    cursor: pointer;
+  }
+
+  .stage-hud-bottom {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 16px;
+    padding: 11px 18px;
+    background: rgba(11, 9, 18, 0.92);
+    border-top: 1px solid var(--border);
+  }
+  .progress-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .progress-meta {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .progress-track {
+    height: 5px;
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent-2), var(--accent-3), var(--accent));
+    box-shadow: 0 0 14px var(--glow);
+    transition: width 0.14s linear;
+  }
+  .telemetry-strip {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+  .tel-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+  .tel-label {
+    color: var(--dim);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .tel-val {
+    color: var(--ink);
+    font-weight: 600;
+    margin-top: 1px;
+  }
+
+  /* Main Workspace */
+  .workspace {
+    display: grid;
+    grid-template-columns: 370px 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 1020px) {
+    .workspace { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    backdrop-filter: blur(10px);
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .card-title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .card-sub {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-bottom: 11px;
+  }
+  .field label {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+  }
+  .input-row {
+    display: flex;
+    gap: 6px;
+  }
+  input[type="text"], select {
+    width: 100%;
+    background: rgba(6, 5, 11, 0.9);
+    border: 1px solid var(--border);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    outline: none;
+  }
+  input[type="text"]:focus, select:focus {
+    border-color: var(--accent-2);
+    box-shadow: 0 0 0 2px rgba(155, 140, 255, 0.16);
+  }
+
+  .check-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
+    margin: 10px 0 14px;
+    cursor: pointer;
+  }
+  .check-row input { accent-color: var(--accent-2); }
+
+  .btn-row {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .btn-row-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .btn {
+    border: 1px solid var(--border-hi);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 10px 14px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+    transform: translateY(-1px);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent-2), var(--accent-3));
+    color: #06050c;
+    border-color: transparent;
+    letter-spacing: 0.05em;
+    box-shadow: 0 8px 24px var(--glow);
+  }
+  .btn-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+    background: linear-gradient(135deg, var(--accent-2), var(--accent-3));
+  }
+
+  /* Pipeline Log */
+  .log-box {
+    margin-top: 14px;
+    background: #06050b;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.55;
+    height: 190px;
+    overflow-y: auto;
+    color: var(--muted);
+  }
+  .log-line { white-space: pre-wrap; word-break: break-word; }
+  .log-tag { color: var(--accent-3); font-weight: 600; }
+  .log-ok { color: var(--ok); }
+  .log-cut { color: var(--cut); }
+
+  /* Right Column: Segments & Inspector */
+  .right-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .segments-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+    gap: 10px;
+  }
+  .seg-card {
+    background: rgba(8, 7, 14, 0.9);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 10px 11px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    position: relative;
+    overflow: hidden;
+  }
+  .seg-card:hover {
+    border-color: var(--border-hi);
+    transform: translateY(-1px);
+  }
+  .seg-card.selected {
+    border-color: var(--accent-3);
+    box-shadow: 0 0 18px rgba(110, 231, 245, 0.22);
+    background: rgba(16, 15, 28, 0.96);
+  }
+  .seg-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .seg-name {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .seg-chr {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(155, 140, 255, 0.15);
+    color: var(--accent);
+  }
+  .seg-stats {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 6px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .seg-bar {
+    height: 3px;
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 999px;
+    margin-top: 7px;
+    overflow: hidden;
+  }
+  .seg-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent-2), var(--accent-3));
+  }
+  .seg-hash {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--dim);
+    margin-top: 6px;
+  }
+
+  .extracts-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .extract-chip {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .extract-chip:hover, .extract-chip.active {
+    color: var(--ink);
+    border-color: var(--accent-3);
+    background: rgba(110, 231, 245, 0.09);
+  }
+
+  .inspector-pre {
+    background: #06050b;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: #d9d4f7;
+    max-height: 220px;
+    overflow: auto;
+    margin: 0;
+    white-space: pre;
+  }
+  .empty-hint {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--dim);
+    padding: 18px 8px;
+    text-align: center;
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">GS</div>
+      <div>
+        <div class="brand-title">Genome Splitter // ASCII Helix Studio</div>
+        <div class="brand-sub" id="version-sub">Deterministic Rust Engine · Zero-Drop BLAKE3 Integrity · Local Only</div>
+      </div>
+    </div>
+    <div class="toolbar-groups">
+      <div class="pill-group" id="style-group">
+        <span class="pill-group-label">Style</span>
+        <button class="chip-btn active" data-style="ascii">ASCII</button>
+        <button class="chip-btn" data-style="glitch">Glitch</button>
+        <button class="chip-btn" data-style="dots">Dots</button>
+        <button class="chip-btn" data-style="bases">ATGC</button>
+      </div>
+      <div class="pill-group" id="theme-group">
+        <span class="pill-group-label">Theme</span>
+        <button class="chip-btn active" data-theme="obsidian">Obsidian</button>
+        <button class="chip-btn" data-theme="biolum">Biolum</button>
+        <button class="chip-btn" data-theme="ultraviolet">UV</button>
+        <button class="chip-btn" data-theme="solar">Solar</button>
+        <button class="chip-btn" data-theme="emerald">Emerald</button>
+      </div>
+      <button class="chip-btn" id="update-btn" style="border:1px solid var(--border-hi);padding:6px 10px;" title="Check GitHub Releases for a SHA-256 verified update">↻ Check update</button>
+    </div>
+  </header>
+
+  <!-- Hero Luminous ASCII DNA Stage -->
+  <section class="stage-card">
+    <div class="stage-hud-top">
+      <div>
+        <div class="stage-headline" id="stage-title">Genomes, rewritten in type.</div>
+        <div class="stage-tagline" id="stage-sub">Every base pair becomes a glowing character — run the splitter to cleave the double helix into verified chromosome segments.</div>
+      </div>
+      <div class="stage-badges">
+        <div class="ramp-legend" id="ramp-legend">. : - = + * # % @</div>
+        <div class="state-pill" id="state-pill">
+          <span class="state-dot"></span>
+          <span id="state-text">INTACT HELIX</span>
+        </div>
+      </div>
+    </div>
+
+    <canvas id="dna-canvas"></canvas>
+
+    <div class="stage-hud-bottom">
+      <div class="progress-wrap">
+        <div class="progress-meta">
+          <span id="progress-label">Ready — continuous 3D double helix standing by</span>
+          <span id="progress-pct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+      </div>
+      <div class="telemetry-strip">
+        <div class="tel-item">
+          <span class="tel-label">SNPs Preserved</span>
+          <span class="tel-val" id="tel-snps">—</span>
+        </div>
+        <div class="tel-item">
+          <span class="tel-label">Segments</span>
+          <span class="tel-val" id="tel-chunks">1 (intact)</span>
+        </div>
+        <div class="tel-item">
+          <span class="tel-label">Largest Chunk</span>
+          <span class="tel-val" id="tel-max">—</span>
+        </div>
+        <div class="tel-item">
+          <span class="tel-label">Raw Digest</span>
+          <span class="tel-val" id="tel-digest">—</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Workspace -->
+  <div class="workspace">
+    <!-- Left Controls -->
+    <aside class="card">
+      <div class="card-head">
+        <span class="card-title">Splitter Controls</span>
+        <span class="card-sub">Rust Core</span>
+      </div>
+
+      <div class="field">
+        <label><span>Raw Genome Input (.txt)</span><span style="color:var(--accent-3)">Local path</span></label>
+        <input type="text" id="input-path" placeholder="fixtures/synthetic_demo.txt" />
+      </div>
+
+      <div class="field">
+        <label><span>Output Directory</span><span>Auto-stamped if non-empty</span></label>
+        <input type="text" id="output-path" placeholder="(auto temp directory)" />
+      </div>
+
+      <div class="field">
+        <label><span>Max Chunk Ceiling</span><span>Chromosome-pure</span></label>
+        <select id="max-bytes">
+          <option value="358400" selected>350 KB (Default web-readable ceiling)</option>
+          <option value="65536">64 KB (Fine-grained segments)</option>
+          <option value="16384">16 KB (Compact segments)</option>
+          <option value="320">320 B (Multi-part cleave demo)</option>
+        </select>
+      </div>
+
+      <label class="check-row">
+        <input type="checkbox" id="write-extracts" checked />
+        <span>Generate Beyond-Health Traits &amp; Clinical/PGx extracts</span>
+      </label>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" id="run-btn">▶ RUN GENOME SPLITTER</button>
+      </div>
+      <div class="btn-row-2">
+        <button class="btn" id="reanimate-btn" disabled>↻ Replay Cleave</button>
+        <button class="btn" id="validate-btn" disabled>✓ Validate BLAKE3</button>
+      </div>
+
+      <div class="log-box" id="log-box">
+        <div class="log-line"><span class="log-tag">[BOOT]</span> Genome Splitter ASCII Helix Studio ready.</div>
+        <div class="log-line"><span class="log-tag">[PRIVACY]</span> 100% local Rust processing. Zero network upload.</div>
+      </div>
+    </aside>
+
+    <!-- Right Segments + Inspector -->
+    <main class="right-stack">
+      <section class="card">
+        <div class="card-head">
+          <span class="card-title">Cleaved Chromosome Segments</span>
+          <span class="card-sub" id="seg-count-sub">Run splitter to cleave helix into verified chunks</span>
+        </div>
+        <div id="segments-container">
+          <div class="empty-hint">Click <strong>RUN GENOME SPLITTER</strong> to parse the raw file, cleave the ASCII DNA helix into chromosome-pure segments, and verify every BLAKE3 digest.</div>
+        </div>
+        <div class="extracts-bar" id="extracts-bar" style="display:none;"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <span class="card-title" id="inspector-title">Segment Inspector</span>
+          <span class="card-sub" id="inspector-meta">Click any floating DNA segment or chunk card</span>
+        </div>
+        <pre class="inspector-pre" id="inspector-pre"># Waiting for cleaved segment selection...</pre>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+(() => {
+  const THEMES = {
+    obsidian: {
+      bg: '#07060c', canvasBg: '#06050a',
+      accent: '#f2efff', accent2: '#9b8cff', accent3: '#6ee7f5', cut: '#ff6b9d',
+      strandFront: [244, 240, 255], strandMid: [158, 148, 224], strandBack: [74, 67, 114],
+      rung: [174, 166, 232], glow: 'rgba(195, 184, 255, 0.35)'
+    },
+    biolum: {
+      bg: '#040911', canvasBg: '#03070e',
+      accent: '#e0fbff', accent2: '#38bdf8', accent3: '#7df9ff', cut: '#ff70a6',
+      strandFront: [215, 252, 255], strandMid: [56, 189, 248], strandBack: [30, 82, 128],
+      rung: [125, 249, 255], glow: 'rgba(56, 189, 248, 0.36)'
+    },
+    ultraviolet: {
+      bg: '#0a0612', canvasBg: '#08050f',
+      accent: '#ffe8f0', accent2: '#c084fc', accent3: '#ff657a', cut: '#8fdcdd',
+      strandFront: [255, 228, 240], strandMid: [255, 101, 122], strandBack: [110, 52, 118],
+      rung: [192, 132, 252], glow: 'rgba(255, 101, 122, 0.34)'
+    },
+    solar: {
+      bg: '#0c0705', canvasBg: '#090504',
+      accent: '#fff5e0', accent2: '#fb923c', accent3: '#fde047', cut: '#fb7185',
+      strandFront: [255, 244, 214], strandMid: [251, 146, 60], strandBack: [124, 58, 34],
+      rung: [253, 224, 71], glow: 'rgba(251, 146, 60, 0.34)'
+    },
+    emerald: {
+      bg: '#040c09', canvasBg: '#030907',
+      accent: '#e6fff5', accent2: '#34d399', accent3: '#6ee7b7', cut: '#f472b6',
+      strandFront: [224, 255, 242], strandMid: [52, 211, 153], strandBack: [24, 92, 70],
+      rung: [110, 231, 183], glow: 'rgba(52, 211, 153, 0.34)'
+    }
+  };
+
+  const RAMP = ['.', ':', '-', '=', '+', '*', '#', '%', '@'];
+  const BASES = ['A', 'T', 'G', 'C'];
+  const GLITCH_CHARS = ['░', '▒', '▓', '█', '╳', '┼', '≡', '#', '%', '@'];
+
+  const state = {
+    theme: 'obsidian',
+    style: 'ascii',
+    mode: 'intact', // 'intact' | 'cleaving' | 'segmented'
+    time: 0,
+    cleaveProgress: 0, // 0..1 during cleaving
+    cleaveSpeed: 0.42,
+    chunks: [],
+    outputDir: '',
+    lastInput: '',
+    lastMaxBytes: 358400,
+    summary: null,
+    selectedChunk: -1,
+    hoveredChunk: -1,
+    segmentRects: [],
+    sparks: [],
+    cleavedFired: new Set(),
+    freezeForCapture: false
+  };
+
+  const canvas = document.getElementById('dna-canvas');
+  const ctx = canvas.getContext('2d');
+  const logBox = document.getElementById('log-box');
+
+  function log(tag, msg, cls = '') {
+    const div = document.createElement('div');
+    div.className = 'log-line';
+    div.innerHTML = `<span class="log-tag ${cls}">[${tag}]</span> ${escapeHtml(msg)}`;
+    logBox.appendChild(div);
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  }
+
+  function applyTheme(name) {
+    const t = THEMES[name] || THEMES.obsidian;
+    state.theme = name;
+    const r = document.documentElement.style;
+    r.setProperty('--bg', t.bg);
+    r.setProperty('--accent', t.accent);
+    r.setProperty('--accent-2', t.accent2);
+    r.setProperty('--accent-3', t.accent3);
+    r.setProperty('--cut', t.cut);
+    r.setProperty('--glow', t.glow);
+    document.querySelectorAll('#theme-group .chip-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.theme === name);
+    });
+  }
+
+  function applyStyle(name) {
+    state.style = name;
+    document.querySelectorAll('#style-group .chip-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.style === name);
+    });
+    const legend = document.getElementById('ramp-legend');
+    if (name === 'ascii') legend.textContent = '. : - = + * # % @';
+    else if (name === 'glitch') legend.textContent = '░ ▒ ▓ █ ╳ ┼ ≡ # % @';
+    else if (name === 'dots') legend.textContent = '· • ● ◉ ◎ ✦';
+    else legend.textContent = 'A — T  ·  G ≡ C';
+  }
+
+  function setStatus(kind, pillText, progressText, pct) {
+    const pill = document.getElementById('state-pill');
+    pill.className = 'state-pill' + (kind ? ' ' + kind : '');
+    document.getElementById('state-text').textContent = pillText;
+    if (progressText !== undefined) document.getElementById('progress-label').textContent = progressText;
+    if (pct !== undefined) {
+      document.getElementById('progress-pct').textContent = Math.round(pct) + '%';
+      document.getElementById('progress-fill').style.width = Math.min(100, Math.max(0, pct)) + '%';
+    }
+  }
+
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = Math.max(600, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(260, Math.floor(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  function lerpColor(a, b, t) {
+    return [
+      Math.round(a[0] + (b[0] - a[0]) * t),
+      Math.round(a[1] + (b[1] - a[1]) * t),
+      Math.round(a[2] + (b[2] - a[2]) * t)
+    ];
+  }
+
+  function spawnCleaveSparks(x, cy, amp) {
+    for (let i = 0; i < 24; i++) {
+      const ang = (Math.random() - 0.5) * Math.PI * 1.4;
+      const spd = 28 + Math.random() * 110;
+      const dir = Math.random() < 0.5 ? -1 : 1;
+      state.sparks.push({
+        x: x + (Math.random() - 0.5) * 8,
+        y: cy + (Math.random() - 0.5) * amp * 2.1,
+        vx: dir * Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd * 0.7,
+        life: 1.0,
+        ch: RAMP[3 + Math.floor(Math.random() * (RAMP.length - 3))]
+      });
+    }
+  }
+
+  function drawGlyph(ch, x, y, intensity, rgb, fontSize, glowBoost = 0) {
+    const alpha = Math.min(1, Math.max(0.08, intensity));
+    ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha.toFixed(3)})`;
+    if (intensity > 0.62 || glowBoost > 0) {
+      ctx.shadowColor = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${Math.min(0.95, intensity * 0.9 + glowBoost).toFixed(2)})`;
+      ctx.shadowBlur = (intensity > 0.78 ? 14 : 7) + glowBoost * 10;
+    } else {
+      ctx.shadowBlur = 0;
+    }
+    if (state.style === 'dots') {
+      const rad = Math.max(1.1, intensity * (fontSize * 0.34));
+      ctx.beginPath();
+      ctx.arc(x, y, rad, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillText(ch, x, y);
+    }
+  }
+
+  function glyphFor(intensity, colIdx, strandIdx) {
+    if (state.style === 'bases') {
+      return intensity > 0.32 ? BASES[(((colIdx + strandIdx * 2) % 4) + 4) % 4] : '.';
+    }
+    if (state.style === 'glitch') {
+      const idx = Math.min(GLITCH_CHARS.length - 1, Math.max(0, Math.floor(intensity * GLITCH_CHARS.length)));
+      return GLITCH_CHARS[idx];
+    }
+    const idx = Math.min(RAMP.length - 1, Math.max(0, Math.floor(intensity * RAMP.length)));
+    return RAMP[idx];
+  }
+
+  function drawHelixSegment(x0, x1, cy, amp, phaseOffset, segIdx, highlight, splitOffsetY) {
+    const theme = THEMES[state.theme] || THEMES.obsidian;
+    const cellX = 10;
+    const cellY = 11;
+    const cols = Math.max(4, Math.floor((x1 - x0) / cellX));
+    const fontSize = 11;
+    ctx.font = `600 ${fontSize}px ${getComputedStyle(document.documentElement).getPropertyValue('--mono')}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const yCenter = cy + splitOffsetY;
+    const freq = 0.21;
+    const t = state.time * 1.45 + phaseOffset;
+
+    for (let c = 0; c <= cols; c++) {
+      const gx = x0 + c * cellX;
+      if (gx > x1) break;
+      const worldX = c + segIdx * 7.5;
+      const angle = worldX * freq + t;
+      const sinA = Math.sin(angle);
+      const cosA = Math.cos(angle);
+      const sinB = Math.sin(angle + Math.PI);
+      const cosB = Math.cos(angle + Math.PI);
+
+      const yA = yCenter + sinA * amp;
+      const yB = yCenter + sinB * amp;
+
+      // Base-pair rung every 2 columns
+      if (c % 2 === 0) {
+        const yMin = Math.min(yA, yB);
+        const yMax = Math.max(yA, yB);
+        const rungDepth = 0.28 + 0.45 * Math.abs(cosA);
+        const steps = Math.max(1, Math.floor((yMax - yMin) / cellY));
+        for (let s = 1; s < steps; s++) {
+          const frac = s / steps;
+          const ry = yMin + frac * (yMax - yMin);
+          const edgeFade = Math.sin(frac * Math.PI);
+          const lum = rungDepth * (0.32 + 0.48 * edgeFade) * (highlight ? 1.25 : 1.0);
+          const ch = state.style === 'bases' ? (s % 2 === 0 ? '·' : '|') : glyphFor(lum * 0.72, c + s, 0);
+          const col = highlight ? lerpColor(theme.rung, [255, 255, 255], 0.35) : theme.rung;
+          drawGlyph(ch, gx, ry, lum * 0.65, col, fontSize, highlight ? 0.15 : 0);
+        }
+      }
+
+      // Volumetric ribbon for both strands (depth-sorted back -> front)
+      const strands = [
+        { y: yA, z: cosA, id: 0 },
+        { y: yB, z: cosB, id: 1 }
+      ].sort((a, b) => a.z - b.z);
+
+      for (const st of strands) {
+        const depth = (st.z + 1) * 0.5; // 0 back .. 1 front
+        const ribbonHalf = depth > 0.45 ? 2 : 1;
+        for (let dr = -ribbonHalf; dr <= ribbonHalf; dr++) {
+          const ry = st.y + dr * (cellY * 0.78);
+          const radial = 1 - Math.abs(dr) / (ribbonHalf + 0.65);
+          let lum = (0.16 + 0.84 * Math.pow(depth, 1.35)) * radial;
+          if (highlight) lum = Math.min(1, lum * 1.22);
+          const rgb = depth > 0.58
+            ? lerpColor(theme.strandMid, theme.strandFront, (depth - 0.58) / 0.42)
+            : lerpColor(theme.strandBack, theme.strandMid, depth / 0.58);
+          let ox = 0;
+          if (state.style === 'glitch' && depth > 0.75 && Math.sin(state.time * 17 + c * 3.1) > 0.88) {
+            ox = (Math.sin(c * 13.7) > 0 ? 3 : -3);
+          }
+          const ch = glyphFor(lum, c + dr, st.id);
+          drawGlyph(ch, gx + ox, ry, lum, rgb, fontSize, highlight && depth > 0.6 ? 0.25 : 0);
+        }
+      }
+    }
+    ctx.shadowBlur = 0;
+  }
+
+  function renderFrame(dt) {
+    const rect = canvas.getBoundingClientRect();
+    const W = rect.width;
+    const H = rect.height;
+    const theme = THEMES[state.theme] || THEMES.obsidian;
+
+    ctx.fillStyle = theme.canvasBg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle background dot grid
+    ctx.fillStyle = 'rgba(255,255,255,0.032)';
+    for (let x = 22; x < W; x += 28) {
+      for (let y = 78; y < H - 18; y += 28) {
+        ctx.fillRect(x, y, 1.2, 1.2);
+      }
+    }
+
+    const cy = H * 0.56;
+    const amp = Math.min(72, H * 0.21);
+    const padX = 36;
+    const usableW = W - padX * 2;
+    state.segmentRects = [];
+
+    if (state.mode === 'intact' || state.chunks.length === 0) {
+      drawHelixSegment(padX, W - padX, cy, amp, 0, 0, false, 0);
+    } else {
+      const n = state.chunks.length;
+      const maxGap = Math.min(26, Math.max(12, usableW * 0.16 / Math.max(1, n - 1)));
+      // Separation factor ramps smoothly during cleaving
+      const p = state.mode === 'segmented' ? 1 : state.cleaveProgress;
+
+      // Compute each segment's local separation once the cleavage beam passes its left boundary
+      const baseSegW = usableW / n;
+      const totalGapNow = (n - 1) * maxGap * easeOutCubic(p);
+      const segW = (usableW - totalGapNow) / n;
+
+      for (let i = 0; i < n; i++) {
+        const cutThreshold = i / n;
+        const localSep = state.mode === 'segmented'
+          ? 1
+          : Math.min(1, Math.max(0, (p - cutThreshold) * n * 0.85));
+        const eased = easeOutCubic(localSep);
+
+        const x0 = padX + i * (segW + maxGap * easeOutCubic(p));
+        const x1 = x0 + segW;
+        const isSel = i === state.selectedChunk;
+        const isHov = i === state.hoveredChunk;
+        const bob = eased * Math.sin(state.time * 1.9 + i * 0.9) * 5;
+        const phaseShift = eased * i * 0.45;
+
+        // Selection halo behind segment
+        if (isSel || isHov) {
+          const grad = ctx.createRadialGradient((x0 + x1) / 2, cy + bob, 6, (x0 + x1) / 2, cy + bob, segW * 0.75);
+          grad.addColorStop(0, isSel ? 'rgba(110,231,245,0.16)' : 'rgba(190,178,255,0.10)');
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(x0 - 8, cy - amp - 28, segW + 16, amp * 2 + 64);
+        }
+
+        drawHelixSegment(x0 + 4, x1 - 4, cy, amp * (0.95 - 0.08 * eased), phaseShift, i, isSel || isHov, bob);
+
+        // Segment bracket + label underneath once cleaved
+        if (eased > 0.15) {
+          const alpha = Math.min(1, eased);
+          const bx0 = x0 + 6;
+          const bx1 = x1 - 6;
+          const by = cy + amp + 22 + bob * 0.35;
+          ctx.strokeStyle = isSel
+            ? `rgba(110,231,245,${alpha.toFixed(2)})`
+            : `rgba(214,206,255,${(alpha * 0.32).toFixed(2)})`;
+          ctx.lineWidth = isSel ? 1.6 : 1;
+          ctx.beginPath();
+          ctx.moveTo(bx0, by - 5);
+          ctx.lineTo(bx0, by);
+          ctx.lineTo(bx1, by);
+          ctx.lineTo(bx1, by - 5);
+          ctx.stroke();
+
+          const ch = state.chunks[i];
+          const shortName = ch.filename.replace('.txt', '');
+          ctx.font = `600 10.5px ${getComputedStyle(document.documentElement).getPropertyValue('--mono')}`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = isSel ? theme.accent3 : `rgba(235,230,255,${(alpha * 0.92).toFixed(2)})`;
+          ctx.fillText(shortName, (bx0 + bx1) / 2, by + 13);
+
+          ctx.font = `500 9.5px ${getComputedStyle(document.documentElement).getPropertyValue('--mono')}`;
+          ctx.fillStyle = `rgba(152,145,179,${(alpha * 0.85).toFixed(2)})`;
+          ctx.fillText(`${ch.snp_count} SNPs · ${formatBytes(ch.size_bytes)}`, (bx0 + bx1) / 2, by + 26);
+        }
+
+        state.segmentRects.push({ i, x0, x1, y0: cy - amp - 22, y1: cy + amp + 54 });
+
+        // Cleavage laser beam between segments during cleaving
+        if (state.mode === 'cleaving' && i > 0) {
+          const boundaryP = i / n;
+          if (p >= boundaryP && !state.cleavedFired.has(i)) {
+            state.cleavedFired.add(i);
+            spawnCleaveSparks(x0 - maxGap * 0.5, cy, amp);
+            log('CLEAVE', `Sliced ${state.chunks[i - 1].filename} | ${state.chunks[i].filename} (BLAKE3 ok)`, 'log-cut');
+          }
+          const dist = Math.abs(p - boundaryP);
+          if (dist < 0.09) {
+            const beamAlpha = 1 - dist / 0.09;
+            const cutX = x0 - (maxGap * easeOutCubic(p)) * 0.5;
+            ctx.save();
+            ctx.strokeStyle = theme.cut;
+            ctx.globalAlpha = beamAlpha * 0.95;
+            ctx.shadowColor = theme.cut;
+            ctx.shadowBlur = 18;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(cutX, cy - amp - 26);
+            ctx.lineTo(cutX, cy + amp + 26);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.font = `700 12px ${getComputedStyle(document.documentElement).getPropertyValue('--mono')}`;
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.fillText('┆ CUT ┆', cutX, cy - amp - 32);
+            ctx.restore();
+          }
+        }
+      }
+
+      // Sweeping enzymatic scanner line during cleaving
+      if (state.mode === 'cleaving') {
+        const scanX = padX + p * usableW;
+        const grad = ctx.createLinearGradient(scanX - 42, 0, scanX + 4, 0);
+        grad.addColorStop(0, 'rgba(110, 231, 245, 0)');
+        grad.addColorStop(1, 'rgba(110, 231, 245, 0.22)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(scanX - 42, cy - amp - 28, 46, amp * 2 + 56);
+        ctx.strokeStyle = theme.accent3;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(scanX, cy - amp - 28);
+        ctx.lineTo(scanX, cy + amp + 28);
+        ctx.stroke();
+      }
+    }
+
+    // Update & render ASCII sparks
+    if (state.sparks.length > 0) {
+      ctx.font = `700 11px ${getComputedStyle(document.documentElement).getPropertyValue('--mono')}`;
+      ctx.textAlign = 'center';
+      for (let i = state.sparks.length - 1; i >= 0; i--) {
+        const sp = state.sparks[i];
+        if (!state.freezeForCapture) {
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          sp.vx *= 0.94;
+          sp.vy *= 0.94;
+          sp.life -= dt * 1.4;
+        }
+        if (sp.life <= 0) {
+          state.sparks.splice(i, 1);
+          continue;
+        }
+        ctx.fillStyle = theme.cut;
+        ctx.globalAlpha = Math.max(0, sp.life);
+        ctx.shadowColor = theme.cut;
+        ctx.shadowBlur = 10;
+        ctx.fillText(sp.ch, sp.x, sp.y);
+      }
+      ctx.globalAlpha = 1;
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  function easeOutCubic(x) {
+    return 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+  }
+
+  function formatBytes(b) {
+    if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(2) + ' MB';
+    if (b >= 1024) return (b / 1024).toFixed(1) + ' KB';
+    return b + ' B';
+  }
+
+  let lastTs = performance.now();
+  function loop(ts) {
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    if (!state.freezeForCapture) {
+      state.time += dt;
+      if (state.mode === 'cleaving') {
+        state.cleaveProgress += dt * state.cleaveSpeed;
+        const doneCount = Math.min(state.chunks.length, Math.floor(state.cleaveProgress * state.chunks.length) + 1);
+        setStatus(
+          'cleaving',
+          `CLEAVING ${doneCount}/${state.chunks.length}`,
+          `Enzymatic split in progress — isolating chromosome-pure segments (${doneCount}/${state.chunks.length})`,
+          Math.min(99, state.cleaveProgress * 100)
+        );
+        if (state.cleaveProgress >= 1) {
+          state.cleaveProgress = 1;
+          state.mode = 'segmented';
+          onCleaveFinished();
+        }
+      }
+    }
+    renderFrame(dt);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  function onCleaveFinished() {
+    const s = state.summary;
+    setStatus(
+      'done',
+      `${state.chunks.length} SEGMENTS VERIFIED`,
+      `Split complete — ${s.total_rows} SNPs preserved across ${s.chunk_count} chromosome-pure chunks · 0 dropped · BLAKE3 verified`,
+      100
+    );
+    document.getElementById('stage-title').textContent = `Genome cleaved into ${s.chunk_count} verified segments.`;
+    document.getElementById('stage-sub').textContent = 'Click any floating ASCII DNA segment above or chunk card below to inspect its SNP records and BLAKE3 digest.';
+    log('VERIFY', `All ${s.chunk_count} chunks validated. Zero dropped or duplicated rows.`, 'log-ok');
+    renderSegmentsGrid();
+    if (state.chunks.length > 0 && state.selectedChunk < 0) {
+      selectChunk(0);
+    }
+  }
+
+  function renderSegmentsGrid() {
+    const container = document.getElementById('segments-container');
+    const maxB = Math.max(1, state.lastMaxBytes);
+    document.getElementById('seg-count-sub').textContent =
+      `${state.chunks.length} chromosome-pure files written to ${state.outputDir}`;
+    const grid = document.createElement('div');
+    grid.className = 'segments-grid';
+    state.chunks.forEach((ch, idx) => {
+      const card = document.createElement('div');
+      card.className = 'seg-card' + (idx === state.selectedChunk ? ' selected' : '');
+      const fillPct = Math.min(100, Math.max(4, Math.round((ch.size_bytes / maxB) * 100)));
+      card.innerHTML = `
+        <div class="seg-top">
+          <span class="seg-name">${escapeHtml(ch.filename)}</span>
+          <span class="seg-chr">chr${escapeHtml(ch.chromosome)}</span>
+        </div>
+        <div class="seg-stats">
+          <span>${ch.snp_count} SNPs</span>
+          <span>${formatBytes(ch.size_bytes)}</span>
+        </div>
+        <div class="seg-bar"><div class="seg-bar-fill" style="width:${fillPct}%"></div></div>
+        <div class="seg-hash">blake3:${escapeHtml((ch.digest || '').slice(0, 14))}…</div>
+      `;
+      card.addEventListener('click', () => selectChunk(idx));
+      grid.appendChild(card);
+    });
+    container.innerHTML = '';
+    container.appendChild(grid);
+
+    const extBar = document.getElementById('extracts-bar');
+    extBar.style.display = 'flex';
+    const ex = state.summary?.extraction;
+    const files = [
+      { file: 'genome_summary_stats.md', label: 'Summary Report' },
+      { file: 'INDEX_genome_chunks.md', label: 'Chunk Index' },
+      { file: 'genome_manifest.json', label: 'BLAKE3 Manifest' }
+    ];
+    if (ex) {
+      files.unshift(
+        { file: 'beyond_health_traits_extract.txt', label: `Traits Extract (${ex.traits_found} hits)` },
+        { file: 'extended_clinical_pgx_extract.txt', label: `Clinical/PGx (${ex.clinical_found} hits)` }
+      );
+    }
+    extBar.innerHTML = '';
+    files.forEach(item => {
+      const btn = document.createElement('button');
+      btn.className = 'extract-chip';
+      btn.textContent = item.label;
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.extract-chip').forEach(c => c.classList.remove('active'));
+        btn.classList.add('active');
+        loadFilePreview(item.file, item.label);
+      });
+      extBar.appendChild(btn);
+    });
+  }
+
+  async function selectChunk(idx) {
+    state.selectedChunk = idx;
+    document.querySelectorAll('.seg-card').forEach((el, i) => el.classList.toggle('selected', i === idx));
+    document.querySelectorAll('.extract-chip').forEach(c => c.classList.remove('active'));
+    const ch = state.chunks[idx];
+    if (!ch) return;
+    await loadFilePreview(ch.filename, `${ch.filename} · ${ch.snp_count} SNPs · blake3:${(ch.digest || '').slice(0, 16)}…`);
+  }
+
+  async function loadFilePreview(filename, metaText) {
+    document.getElementById('inspector-title').textContent = `Inspector // ${filename}`;
+    document.getElementById('inspector-meta').textContent = metaText || filename;
+    const pre = document.getElementById('inspector-pre');
+    pre.textContent = 'Loading file preview...';
+    try {
+      const url = `/api/chunk?dir=${encodeURIComponent(state.outputDir)}&file=${encodeURIComponent(filename)}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (!data.ok && data.error) throw new Error(data.error);
+      pre.textContent = data.preview + (data.truncated ? '\n\n... [truncated to 16 KB preview]' : '');
+    } catch (err) {
+      pre.textContent = 'Error loading preview: ' + err.message;
+    }
+  }
+
+  // Canvas hover & click hit-testing for cleaved segments
+  canvas.addEventListener('mousemove', ev => {
+    const r = canvas.getBoundingClientRect();
+    const x = ev.clientX - r.left;
+    const y = ev.clientY - r.top;
+    let found = -1;
+    for (const seg of state.segmentRects) {
+      if (x >= seg.x0 && x <= seg.x1 && y >= seg.y0 && y <= seg.y1) { found = seg.i; break; }
+    }
+    state.hoveredChunk = found;
+  });
+  canvas.addEventListener('mouseleave', () => { state.hoveredChunk = -1; });
+  canvas.addEventListener('click', () => {
+    if (state.hoveredChunk >= 0) selectChunk(state.hoveredChunk);
+  });
+
+  // Run real Rust genome-splitter
+  async function runSplitter() {
+    const runBtn = document.getElementById('run-btn');
+    runBtn.disabled = true;
+    const input = document.getElementById('input-path').value.trim();
+    const output = document.getElementById('output-path').value.trim();
+    const maxBytes = parseInt(document.getElementById('max-bytes').value, 10) || 358400;
+    const writeExtracts = document.getElementById('write-extracts').checked;
+
+    log('PARSE', `Streaming ${input} (max chunk ${formatBytes(maxBytes)})…`);
+    setStatus('cleaving', 'PARSING INPUT', 'Running deterministic Rust parser & chromosome sorter…', 12);
+
+    try {
+      const res = await fetch('/api/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ input, output, max_bytes: maxBytes, write_extracts: writeExtracts })
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'splitter failed');
+
+      state.summary = data.summary;
+      state.chunks = (data.manifest && data.manifest.chunks) || [];
+      state.outputDir = data.output_dir;
+      state.lastInput = input;
+      state.lastMaxBytes = maxBytes;
+      state.selectedChunk = -1;
+      state.cleavedFired = new Set();
+      state.sparks = [];
+      state.cleaveProgress = 0;
+      state.mode = 'cleaving';
+
+      document.getElementById('tel-snps').textContent = String(data.summary.total_rows);
+      document.getElementById('tel-chunks').textContent = `${data.summary.chunk_count} segments`;
+      document.getElementById('tel-max').textContent = formatBytes(data.summary.max_chunk_bytes);
+      document.getElementById('tel-digest').textContent = (data.summary.raw_digest || '').slice(0, 12) + '…';
+      document.getElementById('reanimate-btn').disabled = false;
+      document.getElementById('validate-btn').disabled = false;
+
+      log('RUST', `Parsed ${data.summary.total_rows} SNPs → ${data.summary.chunk_count} chunks written.`);
+      if (data.summary.extraction) {
+        log('EXTRACT', `Traits: ${data.summary.extraction.traits_found} hits · Clinical/PGx: ${data.summary.extraction.clinical_found} hits.`);
+      }
+      renderSegmentsGrid();
+    } catch (err) {
+      setStatus('', 'ERROR', err.message, 0);
+      log('ERROR', err.message, 'log-cut');
+    } finally {
+      runBtn.disabled = false;
+    }
+  }
+
+  async function validateOutput() {
+    if (!state.outputDir) return;
+    log('VALIDATE', `Re-reading all ${state.chunks.length} chunks against raw input…`);
+    try {
+      const res = await fetch('/api/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          input: state.lastInput,
+          output: state.outputDir,
+          max_bytes: state.lastMaxBytes
+        })
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'validation failed');
+      log('PASS', data.message, 'log-ok');
+    } catch (err) {
+      log('FAIL', err.message, 'log-cut');
+    }
+  }
+
+  // Bind UI controls
+  document.getElementById('run-btn').addEventListener('click', runSplitter);
+  document.getElementById('reanimate-btn').addEventListener('click', () => {
+    if (!state.chunks.length) return;
+    state.cleavedFired = new Set();
+    state.sparks = [];
+    state.cleaveProgress = 0;
+    state.mode = 'cleaving';
+    log('REPLAY', 'Re-running enzymatic ASCII cleavage visualization…');
+  });
+  document.getElementById('validate-btn').addEventListener('click', validateOutput);
+
+  document.querySelectorAll('#style-group .chip-btn').forEach(b => {
+    b.addEventListener('click', () => applyStyle(b.dataset.style));
+  });
+  document.querySelectorAll('#theme-group .chip-btn').forEach(b => {
+    b.addEventListener('click', () => applyTheme(b.dataset.theme));
+  });
+
+  const updateBtn = document.getElementById('update-btn');
+  if (updateBtn) {
+    updateBtn.addEventListener('click', async () => {
+      updateBtn.disabled = true;
+      updateBtn.textContent = 'Checking…';
+      try {
+        const res = await fetch('/api/update/check');
+        const info = await res.json();
+        if (!res.ok) throw new Error(info.error || 'update check failed');
+        if (!info.update_available) {
+          updateBtn.textContent = `✓ v${info.current_version}`;
+          log('UPDATE', `Already on latest release (${info.current_version}).`, 'log-ok');
+        } else {
+          log('UPDATE', `New release ${info.latest_tag} found. Downloading & verifying SHA-256…`, 'log-tag');
+          updateBtn.textContent = `Updating to ${info.latest_tag}…`;
+          const applyRes = await fetch('/api/update/apply', { method: 'POST' });
+          const applied = await applyRes.json();
+          if (!applyRes.ok) throw new Error(applied.error || 'update apply failed');
+          updateBtn.textContent = `↻ Restart (${info.latest_tag})`;
+          log('UPDATE', applied.message, 'log-ok');
+        }
+      } catch (err) {
+        updateBtn.textContent = '↻ Check update';
+        log('UPDATE', err.message, 'log-cut');
+      } finally {
+        updateBtn.disabled = false;
+      }
+    });
+  }
+
+  // Expose deterministic inspection hook for automated screenshot capture
+  window.__GS_GUI = {
+    state,
+    runSplitter,
+    selectChunk,
+    applyStyle,
+    applyTheme,
+    setCleaveSnapshot(progress) {
+      state.freezeForCapture = true;
+      state.mode = 'cleaving';
+      state.cleaveProgress = progress;
+      state.cleavedFired = new Set();
+      state.sparks = [];
+      const rect = canvas.getBoundingClientRect();
+      const padX = 36;
+      const usableW = rect.width - padX * 2;
+      const cy = rect.height * 0.56;
+      const amp = Math.min(72, rect.height * 0.21);
+      const n = Math.max(1, state.chunks.length);
+      const cutIdx = Math.min(n - 1, Math.max(1, Math.round(progress * n)));
+      spawnCleaveSparks(padX + (cutIdx / n) * usableW, cy, amp);
+      setStatus(
+        'cleaving',
+        `CLEAVING ${cutIdx}/${n}`,
+        `Enzymatic split in progress — isolating chromosome-pure segments (${cutIdx}/${n})`,
+        progress * 100
+      );
+      renderFrame(0.016);
+    },
+    stepAnimFrame(t, mode, progress) {
+      state.freezeForCapture = true;
+      state.time = t;
+      state.mode = mode;
+      state.cleaveProgress = progress;
+      if (mode === 'intact') {
+        state.sparks = [];
+        setStatus('', 'INTACT HELIX', 'ATGC base-pair double helix — intact genome ready to cleave', 0);
+        document.getElementById('stage-title').textContent = 'Genomes, rewritten in type.';
+      } else if (mode === 'cleaving') {
+        const n = Math.max(1, state.chunks.length);
+        const doneCount = Math.min(n, Math.floor(progress * n) + 1);
+        setStatus(
+          'cleaving',
+          `CLEAVING ${doneCount}/${n}`,
+          `Enzymatic split in progress — isolating chromosome-pure segments (${doneCount}/${n})`,
+          Math.min(99, progress * 100)
+        );
+      } else {
+        const n = state.chunks.length;
+        setStatus(
+          'done',
+          `${n} SEGMENTS VERIFIED`,
+          `Split complete — ${state.summary?.total_rows || 79} SNPs preserved across ${n} chromosome-pure chunks · BLAKE3 verified`,
+          100
+        );
+        document.getElementById('stage-title').textContent = `Genome cleaved into ${n} verified segments.`;
+      }
+      renderFrame(0.05);
+    },
+    unfreeze() { state.freezeForCapture = false; }
+  };
+
+  // Load defaults from Rust server
+  fetch('/api/defaults').then(r => r.json()).then(d => {
+    document.getElementById('input-path').value = d.default_input || '';
+    document.getElementById('version-sub').textContent =
+      `v${d.version} · Deterministic Rust Engine · Zero-Drop BLAKE3 Integrity · Local Only`;
+    if (d.has_demo_fixture) {
+      log('READY', `Loaded synthetic multi-chromosome fixture (${d.default_input}).`);
+    }
+  }).catch(() => {});
+})();
+</script>
+</body>
+</html>

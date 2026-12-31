@@ -1,6 +1,8 @@
 # genome-splitter
 
-`genome-splitter` is a small Rust command-line tool that splits large compatible raw genotype files into smaller, organized chunks for LLM-assisted workflows. Instead of handling one oversized file, you can work with manageable portions one at a time, with an index to keep track of them.
+![ATGC DNA double helix cleaved into verified chromosome segments](assets/genome-splitter-atgc.gif)
+
+`genome-splitter` is a small Rust command-line tool and local ASCII Helix GUI that splits large compatible raw genotype files into smaller, organized chunks for LLM-assisted workflows. Instead of handling one oversized file, you can work with manageable portions one at a time, with an index to keep track of them.
 
 Testing uses synthetic fixtures in the AncestryDNA-style tab-delimited raw genotype format. Files from other providers may work if they match the [documented input format](#input-contract), but have not been verified separately. Other formats are not guaranteed.
 
@@ -22,6 +24,9 @@ It is designed around a strict privacy boundary:
 ```powershell
 cargo run --release -- run .\AncestryDNA_raw.txt .\genome-derived
 cargo run --release -- validate .\AncestryDNA_raw.txt .\genome-derived
+cargo run --release -- gui
+cargo run --release -- update --check
+cargo run --release -- update
 ```
 
 <!-- coderabbit-ai-generated:v1 -->
@@ -46,6 +51,21 @@ The output directory contains:
 Use `--max-bytes` to choose a smaller ceiling for stricter indexing limits,
 or `--no-extract` when only chunks are needed. `--json` prints a compact
 machine-readable run summary for automation.
+
+## Interactive ASCII Helix GUI
+
+Run `genome-splitter gui` to open the local-only web studio (`http://127.0.0.1:8765`, zero external uploads). It renders a 60fps 3D rotating double helix in four switchable styles (`ASCII`, `Glitch`, `Dots`, `ATGC`) and five themes (`Obsidian`, `Biolum`, `UV`, `Solar`, `Emerald`), cleaves the helix live into clickable chromosome-pure segments, inspects generated TSV/manifest/extract files, verifies BLAKE3 digests, and includes a one-click SHA-256 verified update check.
+
+## Auto-updater
+
+Check or install the latest verified GitHub release (Linux x86_64 & Windows x64) at any time:
+
+```powershell
+genome-splitter update --check
+genome-splitter update
+```
+
+Updates are downloaded strictly over HTTPS from `JukeNews/genome-splitter` releases and verified with a pure-Rust FIPS 180-4 SHA-256 check against `SHA256SUMS.txt` before replacing the executable (keeping a rollback backup on Windows during the swap).
 
 ## Input contract
 

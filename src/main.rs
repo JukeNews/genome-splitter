@@ -1,3 +1,6 @@
+mod gui;
+mod update;
+
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -44,9 +47,28 @@ enum Command {
         #[arg(long, default_value_t = DEFAULT_MAX_CHUNK_BYTES)]
         max_bytes: usize,
     },
+    /// Launch the interactive DNA ASCII web GUI locally.
+    Gui {
+        /// Localhost port to bind.
+        #[arg(long, default_value_t = 8765)]
+        port: u16,
+        /// Do not auto-open the system browser.
+        #[arg(long)]
+        no_open: bool,
+    },
+    /// Check for or install the latest verified GitHub release.
+    Update {
+        /// Only check whether a newer release is available.
+        #[arg(long)]
+        check: bool,
+        /// Emit machine-readable JSON status.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 fn main() -> Result<()> {
+    update::cleanup_old_binary();
     let cli = Cli::parse();
     match cli.command.unwrap_or(Command::Run {
         input: PathBuf::from("AncestryDNA_raw.txt"),
@@ -67,7 +89,44 @@ fn main() -> Result<()> {
             output,
             max_bytes,
         } => validate_command(&input, &output, max_bytes),
+        Command::Gui { port, no_open } => gui::serve_gui(port, !no_open),
+        Command::Update { check, json } => update_command(check, json),
     }
+}
+
+fn update_command(check_only: bool, json: bool) -> Result<()> {
+    if check_only {
+        let status = update::check_for_update()?;
+        if json {
+            println!("{}", serde_json::to_string(&status)?);
+        } else if status.update_available {
+            println!(
+                "{} {} → {} ({})",
+                style("Update available:").cyan().bold(),
+                status.current_version,
+                status.latest_version,
+                status.release_url
+            );
+        } else {
+            println!("genome-splitter {} is up to date.", status.current_version);
+        }
+        return Ok(());
+    }
+    let result = update::apply_update()?;
+    if json {
+        println!("{}", serde_json::to_string(&result)?);
+    } else if result.updated {
+        println!(
+            "{} {} → {} ({})",
+            style("Updated:").green().bold(),
+            result.previous_version,
+            result.new_version,
+            result.executable_path
+        );
+    } else {
+        println!("{}", result.message);
+    }
+    Ok(())
 }
 
 fn run_command(

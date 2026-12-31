@@ -85,7 +85,14 @@ jobs:
           cat > release-notes.md <<EOF
           ## genome-splitter ${TAG} · Linux x86_64 & Windows x64
 
-          Deterministic, privacy-conscious chunking and targeted extraction CLI for AncestryDNA-style raw genotype files.
+          ![ATGC DNA helix cleaved into verified segments](https://raw.githubusercontent.com/${GH_REPO}/${TAG}/assets/genome-splitter-atgc.gif)
+
+          Deterministic, privacy-conscious chunking and targeted extraction CLI **with a local ASCII Helix GUI and SHA-256 verified auto-updater** for AncestryDNA-style raw genotype files.
+
+          ### Highlights in ${TAG}
+          - **Interactive GUI:** \`genome-splitter gui\` renders a 60fps double helix (\`ASCII\`, \`Glitch\`, \`Dots\`, \`ATGC\`), cleaves it live into clickable chromosome-pure segments, inspects TSV/extract/manifest output, and validates BLAKE3 integrity locally.
+          - **Auto-updater:** \`genome-splitter update [--check]\` downloads the latest release strictly over HTTPS from GitHub Releases and verifies SHA-256 against \`SHA256SUMS.txt\` before replacing the binary.
+          - **Hardened local server:** \`Host\`/\`Origin\` validation and session-scoped chunk preview allowlist.
 
           ### Downloads
           - **Linux x86_64:** \`genome-splitter-linux-x86_64.tar.gz\`
