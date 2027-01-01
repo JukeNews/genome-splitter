@@ -236,7 +236,13 @@ fn persisted_manifest_rejects_stale_duplicate_missing_and_noncanonical_entries()
     entries[1] = duplicate;
     variants.push(changed);
     let mut changed = manifest.clone();
-    assert!(changed["chunks"].as_array_mut().expect("chunks").pop().is_some());
+    assert!(
+        changed["chunks"]
+            .as_array_mut()
+            .expect("chunks")
+            .pop()
+            .is_some()
+    );
     variants.push(changed);
     let mut changed = manifest.clone();
     changed["chunks"][0]["filename"] = json!("../unrelated-synthetic.txt");

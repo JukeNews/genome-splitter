@@ -161,8 +161,7 @@ impl ManifestExpectation {
     /// Returns an error for a missing, changed or reordered chunk or digest.
     pub fn verify_chunks(&self, actual: &[ChunkInfo]) -> Result<(), Error> {
         if self.saved.chunks.len() != actual.len()
-            || self.saved.max_chunk_bytes
-                != actual.iter().map(|c| c.size_bytes).max().unwrap_or(0)
+            || self.saved.max_chunk_bytes != actual.iter().map(|c| c.size_bytes).max().unwrap_or(0)
         {
             return Err(invalid("persisted manifest chunk census differs"));
         }
