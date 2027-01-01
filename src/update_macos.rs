@@ -139,11 +139,16 @@ fn validate_listing(text: &str, verbose: bool) -> Result<()> {
     for line in text.lines() {
         let (name, kind) = if verbose {
             (
-                line.split_whitespace().last().context("empty tar listing")?,
+                line.split_whitespace()
+                    .last()
+                    .context("empty tar listing")?,
                 line.chars().next().context("empty tar listing")?,
             )
         } else {
-            (line, member_type(line).context("unexpected archive member")?)
+            (
+                line,
+                member_type(line).context("unexpected archive member")?,
+            )
         };
         if member_type(name) != Some(kind) || !seen.insert(name.trim_end_matches('/')) {
             bail!("unexpected, repeated or non-regular macOS archive member");

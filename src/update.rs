@@ -592,5 +592,4 @@ mod tests {
         wrong.assets[0].browser_download_url.push_str(".wrong");
         assert!(release_status(wrong, "0.2.0", MAC_ASSET).is_err());
     }
-
 }
