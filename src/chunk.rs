@@ -62,11 +62,16 @@ pub fn write_chunks(
                     candidate_count,
                 );
                 let column_header_bytes = "rsid\tchr\tpos\tgt\n".len();
-                if header.len() + column_header_bytes + data_bytes + line_bytes > options.max_bytes
-                {
+                let Some(candidate_data_bytes) = checked_data_bytes(
+                    options.max_bytes,
+                    header.len(),
+                    column_header_bytes,
+                    data_bytes,
+                    line_bytes,
+                ) else {
                     break;
-                }
-                data_bytes += line_bytes;
+                };
+                data_bytes = candidate_data_bytes;
                 end += 1;
             }
             if end == start {
@@ -116,6 +121,21 @@ pub fn write_chunks(
     }
     write_index(output_dir, records.len(), &infos)?;
     Ok(infos)
+}
+
+/// Return the accumulated row bytes only when the complete candidate fits.
+/// Subtract the headers and check the row sum before comparing, so no part
+/// of the budget calculation can wrap at the platform's `usize` limit.
+fn checked_data_bytes(
+    limit: usize,
+    metadata_bytes: usize,
+    column_bytes: usize,
+    used_bytes: usize,
+    next_bytes: usize,
+) -> Option<usize> {
+    let row_limit = limit.checked_sub(metadata_bytes)?.checked_sub(column_bytes)?;
+    let candidate = used_bytes.checked_add(next_bytes)?;
+    (candidate <= row_limit).then_some(candidate)
 }
 
 pub(crate) fn header_line(
@@ -230,4 +250,144 @@ fn write_index(output_dir: &Path, total_rows: usize, chunks: &[ChunkInfo]) -> Re
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::{ChunkOptions, checked_data_bytes, header_line, write_chunks};
+    use crate::{Chromosome, SnpRecord};
+
+    #[test]
+    fn checked_budget_handles_equality_and_overflow() {
+        let top = usize::MAX;
+        assert_eq!(checked_data_bytes(0, 0, 0, 0, 0), Some(0));
+        assert_eq!(checked_data_bytes(0, 1, 0, 0, 0), None);
+        assert_eq!(checked_data_bytes(120, 55, 16, 30, 19), Some(49));
+        assert_eq!(checked_data_bytes(119, 55, 16, 30, 19), None);
+        assert_eq!(checked_data_bytes(120, 55, 16, 30, 20), None);
+        assert_eq!(checked_data_bytes(top, top, 0, 0, 0), Some(0));
+        assert_eq!(checked_data_bytes(top, 0, 0, top, 0), Some(top));
+        assert_eq!(checked_data_bytes(top, top, 1, 0, 0), None);
+        assert_eq!(checked_data_bytes(top, 1, top, 0, 0), None);
+        assert_eq!(checked_data_bytes(top, 1, 1, top, 0), None);
+        assert_eq!(checked_data_bytes(top, 0, 0, top, 1), None);
+        assert_eq!(checked_data_bytes(top, top - 11, 4, 3, 4), Some(7));
+        assert_eq!(checked_data_bytes(top, top - 11, 4, 3, 5), None);
+    }
+
+    #[test]
+    fn checked_budget_matches_unbounded_small_domain() {
+        for limit in 0..6 {
+            for metadata in 0..6 {
+                for columns in 0..6 {
+                    for used in 0..6 {
+                        for next in 0..6 {
+                            let candidate = used + next;
+                            let total = metadata + columns + candidate;
+                            let expected = (total <= limit).then_some(candidate);
+                            assert_eq!(
+                                checked_data_bytes(limit, metadata, columns, used, next),
+                                expected
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn writer_uses_exact_utf8_byte_ceiling() {
+        let chromosome = Chromosome::from_code(1).expect("synthetic chromosome");
+        let records = [
+            SnpRecord::new(
+                "synthetic_α".to_owned(),
+                chromosome,
+                10,
+                "A".to_owned(),
+                "A".to_owned(),
+            ),
+            SnpRecord::new(
+                "synthetic_β".to_owned(),
+                chromosome,
+                20,
+                "A".to_owned(),
+                "A".to_owned(),
+            ),
+        ];
+        let header = header_line("chr01_p01.txt", chromosome, 10, 20, 2);
+        let expected = format!(
+            "{header}rsid\tchr\tpos\tgt\n{}{}",
+            records[0].canonical_line(),
+            records[1].canonical_line()
+        );
+        let exact_dir = tempfile::tempdir().expect("exact output directory");
+        let exact = write_chunks(
+            exact_dir.path(),
+            &records,
+            &ChunkOptions {
+                max_bytes: expected.len(),
+            },
+        )
+        .expect("exact byte ceiling");
+        assert_eq!(exact.len(), 1);
+        assert_eq!(exact[0].size_bytes, expected.len());
+        assert_eq!(
+            fs::read(exact_dir.path().join("chr01_p01.txt"))
+                .expect("chunk bytes")
+                .as_slice(),
+            expected.as_bytes()
+        );
+        crate::validate_written_chunks(exact_dir.path(), &records, &exact)
+            .expect("exact chunk validation");
+
+        let short_dir = tempfile::tempdir().expect("short output directory");
+        let split = write_chunks(
+            short_dir.path(),
+            &records,
+            &ChunkOptions {
+                max_bytes: expected.len() - 1,
+            },
+        )
+        .expect("one byte short splits");
+        assert_eq!(split.len(), 2);
+        assert!(split.iter().all(|c| c.size_bytes < expected.len()));
+        crate::validate_written_chunks(short_dir.path(), &records, &split)
+            .expect("split chunk validation");
+
+        let one_header = header_line("chr01_p01.txt", chromosome, 10, 10, 1);
+        let columns_bytes = "rsid\tchr\tpos\tgt\n".len();
+        let row_bytes = records[0].canonical_line().len();
+        let one_bytes = one_header.len() + columns_bytes + row_bytes;
+        let one_dir = tempfile::tempdir().expect("single-row output directory");
+        let one = write_chunks(
+            one_dir.path(),
+            &records[..1],
+            &ChunkOptions {
+                max_bytes: one_bytes,
+            },
+        )
+        .expect("exact single-row byte ceiling");
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].size_bytes, one_bytes);
+        let reject_dir = tempfile::tempdir().expect("reject output directory");
+        assert!(
+            write_chunks(
+                reject_dir.path(),
+                &records[..1],
+                &ChunkOptions {
+                    max_bytes: one_bytes - 1,
+                },
+            )
+            .is_err()
+        );
+        assert!(
+            fs::read_dir(reject_dir.path())
+                .expect("empty directory")
+                .next()
+                .is_none()
+        );
+    }
 }
