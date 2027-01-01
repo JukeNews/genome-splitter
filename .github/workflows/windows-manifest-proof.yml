@@ -1,0 +1,132 @@
+name: Genome strict persisted manifest native Windows x64 proof
+on:
+  push:
+    branches: ['verify/genome-manifest-windows-x64']
+    paths: ['.github/workflows/windows-manifest-proof.yml']
+permissions:
+  contents: read
+concurrency:
+  group: genome-manifest-windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-windows:
+    if: github.repository == 'JukeNews/genome-splitter' && github.event_name == 'push' && github.ref == 'refs/heads/verify/genome-manifest-windows-x64'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      GIT_CONFIG_COUNT: '2'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+      GIT_CONFIG_KEY_1: core.eol
+      GIT_CONFIG_VALUE_1: lf
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 8
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Native Windows locked tests, build and synthetic strict manifest proof
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'f7ee47ae56a8abce478151479642689b9c7d07c3'
+          git merge-base --is-ancestor $base HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Wrong base commit' }
+          $changed = @(git diff --name-status $base HEAD)
+          if ($LASTEXITCODE -ne 0 -or $changed.Count -ne 1 -or $changed[0] -cne "A`t.github/workflows/windows-manifest-proof.yml") { throw 'Source scope differs' }
+          if ($env:RUNNER_ARCH -ne 'X64') { throw 'Expected native Windows x64 runner' }
+          $rust = @(rustc -vV)
+          $rust
+          if ($LASTEXITCODE -ne 0 -or $rust -cnotcontains 'host: x86_64-pc-windows-msvc') { throw 'Expected native MSVC x64 Rust' }
+          cargo --version
+          if ($LASTEXITCODE -ne 0) { throw 'Cargo unavailable' }
+          $work = Join-Path $env:RUNNER_TEMP ('genome-manifest-win-' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $work | Out-Null
+          $env:CARGO_TARGET_DIR = Join-Path $work 'target'
+          $env:CARGO_HOME = Join-Path $work 'cargo-home'
+          New-Item -ItemType Directory -Path $env:CARGO_HOME | Out-Null
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath Cargo.lock).Hash.ToLowerInvariant() -ne 'a6a622b7eb717e0adc33f084388704c380a360bf538c0dce1c6790962ab9eba3') { throw 'Cargo.lock differs' }
+          cargo fmt --all -- --check
+          if ($LASTEXITCODE -ne 0) { throw 'Formatting failed' }
+          cargo fetch --locked
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency fetch failed' }
+          cargo test --all-targets --locked --offline
+          if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+          cargo clippy --all-targets --all-features --locked --offline -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw 'Clippy failed' }
+          cargo build --release --locked --offline
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          $python = Join-Path $env:pythonLocation 'python.exe'
+          if (!(Test-Path -LiteralPath $python -PathType Leaf)) { throw 'x64 Python missing' }
+          $exe = Join-Path $env:CARGO_TARGET_DIR 'release\genome-splitter.exe'
+          $proof = @'
+          import ctypes,hashlib,json,os,platform,shutil,struct,subprocess,sys
+          from pathlib import Path
+          def need(ok,msg):
+              if not ok:raise RuntimeError(msg)
+          def sha(p):
+              with Path(p).open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
+          need(os.name=="nt" and platform.machine().lower() in ("amd64","x86_64") and ctypes.sizeof(ctypes.c_void_p)==8,"native x64 Python")
+          proc,native=ctypes.c_ushort(),ctypes.c_ushort()
+          kernel=ctypes.WinDLL("kernel32",use_last_error=True)
+          kernel.GetCurrentProcess.restype=ctypes.c_void_p
+          kernel.IsWow64Process2.argtypes=[ctypes.c_void_p,ctypes.POINTER(ctypes.c_ushort),ctypes.POINTER(ctypes.c_ushort)]
+          kernel.IsWow64Process2.restype=ctypes.c_int
+          need(kernel.IsWow64Process2(kernel.GetCurrentProcess(),ctypes.byref(proc),ctypes.byref(native)) and proc.value==0 and native.value==0x8664,"not native Windows AMD64")
+          exe,work=map(Path,sys.argv[1:3]);exe=exe.resolve(strict=True);work=work.resolve(strict=True)
+          data=exe.read_bytes();need(len(data)>=64 and data[:2]==b"MZ","not PE")
+          pe=struct.unpack_from("<I",data,0x3c)[0]
+          need(64<=pe<=len(data)-26 and data[pe:pe+4]==b"PE\0\0" and struct.unpack_from("<H",data,pe+4)[0]==0x8664 and struct.unpack_from("<H",data,pe+24)[0]==0x20b,"not AMD64 PE32+")
+          exe_sha=sha(exe)
+          source=Path.cwd()/"fixtures/synthetic_raw.txt"
+          fixture_sha="32a9deb9480d2f32663aacdd37e14ea196500b047a0f685ede74efd7a9c15395"
+          need(sha(source)==fixture_sha,"synthetic fixture pin")
+          local=work/"manifest proof with spaces";local.mkdir()
+          home=local/"home";home.mkdir();tmp=local/"tmp";tmp.mkdir()
+          fixture=local/"synthetic_raw.txt";shutil.copyfile(source,fixture)
+          out=local/"derived"
+          systemroot=os.environ["SystemRoot"]
+          env={"SYSTEMROOT":systemroot,"WINDIR":systemroot,"PATH":str(Path(systemroot)/"System32")+";"+systemroot,"TEMP":str(tmp),"TMP":str(tmp),"USERPROFILE":str(home),"HOME":str(home),"NO_COLOR":"1"}
+          def invoke(*args):
+              return subprocess.run([str(exe),*map(str,args)],cwd=local,env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=60)
+          v=invoke("--version");need(v.returncode==0 and v.stdout.strip()==b"genome-splitter 0.2.0","version")
+          r=invoke("run",fixture,out,"--json");need(r.returncode==0,"synthetic run")
+          summary=json.loads(r.stdout);need(summary["total_rows"]==5 and summary["chunk_count"]==4,"fixture count")
+          def validate(strict=True):
+              return invoke("validate",fixture,out,*(["--verify-manifest"] if strict else []))
+          legacy=validate(False);strict=validate()
+          need(legacy.returncode==0 and strict.returncode==0 and legacy.stdout==strict.stdout and b"VALIDATION PASS" in strict.stdout,"strict vs legacy success")
+          def symlink_case(name,marker):
+              original=out/name;before=sha(original);backup=local/(name+".synthetic-copy");original.rename(backup)
+              try:
+                  try:
+                      original.symlink_to(backup)
+                  except OSError as err:
+                      code=getattr(err,"winerror",None)
+                      need(code in (5,50,1314),"unexpected symlink creation error")
+                      return {"status":"skipped_host_symlink_unavailable","winerror":code}
+                  need(original.is_symlink(),"expected actual symbolic link")
+                  r=validate();need(r.returncode!=0 and marker in r.stderr and sha(backup)==before,"strict symlink rejection failed")
+                  return {"status":"passed","exit":r.returncode}
+              finally:
+                  if original.is_symlink():original.unlink()
+                  need(not original.exists() and sha(backup)==before,"symlink fixture restore")
+                  backup.rename(original)
+          chunk=symlink_case("chr01_p01.txt",b"ordinary chunk files")
+          manifest=symlink_case("genome_manifest.json",b"manifest is not a regular file")
+          restored=validate()
+          need(restored.returncode==0 and b"VALIDATION PASS" in restored.stdout and sha(fixture)==fixture_sha and sha(exe)==exe_sha,"restored strict validation")
+          print(json.dumps({"scope":"native Windows AMD64 strict persisted manifest product proof; synthetic only","host_machine":hex(native.value),"python_process_machine":hex(proc.value),"exe_machine":hex(0x8664),"exe_sha256":exe_sha,"rows":5,"chunks":4,"strict_legacy_output_identical":True,"compiled_unix_symlink_test":"not compiled on Windows","windows_chunk_symlink":chunk,"windows_manifest_symlink":manifest,"strict_restored":True,"release":False},sort_keys=True))
+          '@
+          $env:PYTHONUTF8 = '1'
+          & $python -X utf8 -B -c $proof $exe $work
+          if ($LASTEXITCODE -ne 0) { throw 'Product proof failed' }
+          git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'Tracked source changed' }
