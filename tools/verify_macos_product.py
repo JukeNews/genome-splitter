@@ -10,8 +10,11 @@ PINS={
  "LICENSE":"78fefd8c43863fbf2f9e37f40c163fe71b9c03beea7d7868e9b54700f6e1a3e4",
  "update_check.py":"fafbd9b6a185645697d03c485eeed83a1991a4cf0edf69d785a256ea70dc2fe8",
  "fixtures/synthetic_raw.txt":"32a9deb9480d2f32663aacdd37e14ea196500b047a0f685ede74efd7a9c15395",
- "gui/index.html":"7837bb7c74510c525fa02f95fe1d0dc494a4a524e0135c095d81322802f91150",
- "src/update.rs":"0dfe113b11cf8c7e09110aa91206b041592506be4fa54f1a95ed72a5acb4a6c7"}
+ "gui/index.html":"4d269dbfc2dcfe795b1c929190223313fef4dd1482dbd5e2e91d0cb5fe057d8d",
+ "src/update.rs":"93d75f1414c1b128ee47a9df9630c771a003d2af54e960c400d6907e91ebeb51",
+ "src/update_macos.rs":"b26afe912c85a41223946019169e98a62fd3b1bd94cccf0b5daa18b71105e1ad",
+ "src/gui.rs":"a7d2969422f8fa676a8fd5c5c47164d8e0440a234fa8745ab592178be80437ec",
+ "src/chunk.rs":"a3382c982a34954e15a04be5add029cc8664eb01651c42e0dcca7cdf033fccbb"}
 expected_rows=["rs100\t1\t10\tAA","rs150\t1\t15\tGA","rs200\t2\t20\tCT","rs400\t23\t40\tTT","rs300\t26\t30\t00"]
 names=["chr01_p01.txt","chr02_p01.txt","chr23_X_p01.txt","chr26_MT_p01.txt"]
 def need(ok,msg):
@@ -133,5 +136,5 @@ def main():
    except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=5)
  need(proc.poll() is not None and sha(app)==digest and sha(fixture)==PINS["fixtures/synthetic_raw.txt"],"cleanup/extracted binary or fixture drift")
  check_source()
- print(json.dumps({"scope":"native macOS ARM64 Rust product package dry-run; synthetic CLI + embedded HTML + localhost backend only","version":"0.2.0","host":platform.machine(),"archive_sha256":sha(archive),"archive_bytes":archive.stat().st_size,"exe_sha256":digest,"package_members":4,"rows":5,"chunks":4,"small_chunks":ss["chunk_count"],"deterministic":True,"cli_validate":True,"content_tamper_rejected":True,"nonempty_preserved":True,"gui_html_sha256":PINS["gui/index.html"],"gui_api_parity":True,"gui_process_stopped":True,"visual_browser_verified":False,"mac_updater_supported_by_current_source":False,"persisted_manifest_digest_verification_not_implemented_by_current_validate":True,"release":False},sort_keys=True))
+ print(json.dumps({"scope":"native macOS ARM64 Rust product package dry-run; synthetic CLI + embedded HTML + localhost backend only","version":"0.2.0","host":platform.machine(),"archive_sha256":sha(archive),"archive_bytes":archive.stat().st_size,"exe_sha256":digest,"package_members":4,"rows":5,"chunks":4,"small_chunks":ss["chunk_count"],"deterministic":True,"cli_validate":True,"content_tamper_rejected":True,"nonempty_preserved":True,"gui_html_sha256":PINS["gui/index.html"],"gui_api_parity":True,"gui_process_stopped":True,"visual_browser_verified":False,"mac_updater_candidate_present_by_source":True,"mac_updater_network_install_verified":False,"mac_gui_apply_disabled_by_source":True,"checked_budget_arithmetic_source_sha256":PINS["src/chunk.rs"],"persisted_manifest_digest_verification_not_implemented_by_current_validate":True,"release":False},sort_keys=True))
 if __name__=="__main__":main()
