@@ -1,0 +1,135 @@
+name: Checked byte budget - Windows x64
+
+on:
+  push:
+    branches:
+      - verify/genome-checked-budget-windows
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Preserve exact source bytes in ephemeral Windows checkout
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 2
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: rustfmt, clippy
+      - name: Verify exact candidate and native host
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = '2a355d18e0568776b1af667ea0eeae83487d2b78'
+          if ((git rev-parse HEAD^) -ne $base) { throw 'Wrong candidate parent' }
+          $changed = @(git diff --name-only $base HEAD)
+          if ($changed.Count -ne 1 -or $changed[0] -ne '.github/workflows/verify-checked-budget-windows.yml') {
+            throw 'Unexpected changes to candidate sources'
+          }
+          if ((Get-FileHash -Algorithm SHA256 src/chunk.rs).Hash -ne 'a3382c982a34954e15a04be5add029cc8664eb01651c42e0dcca7cdf033fccbb') {
+            throw 'Checked budget source mismatch'
+          }
+          if ($env:RUNNER_OS -ne 'Windows' -or $env:RUNNER_ARCH -ne 'X64' -or
+              [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64' -or
+              -not [Environment]::Is64BitProcess) { throw 'Not native Windows x64' }
+          $compiler = rustc -vV
+          if ($LASTEXITCODE -ne 0 -or $compiler -notcontains 'host: x86_64-pc-windows-msvc') {
+            throw 'Not a native MSVC Rust host'
+          }
+          $compiler
+          Write-Host "Checked budget source SHA256: $((Get-FileHash src/chunk.rs).Hash)"
+      - run: cargo fmt --all -- --check
+      - run: cargo test --locked --all-targets
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - run: cargo test --release --locked --all-targets
+      - run: cargo build --release --locked
+      - name: Test the actual Windows release executable against synthetic boundaries
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $exe = (Resolve-Path 'target/release/genome-splitter.exe').Path
+          $binary = [IO.File]::ReadAllBytes($exe)
+          $pe = [BitConverter]::ToInt32($binary, 0x3c)
+          if ($binary[0] -ne 0x4d -or $binary[1] -ne 0x5a -or
+              [BitConverter]::ToUInt32($binary, $pe) -ne 0x4550 -or
+              [BitConverter]::ToUInt16($binary, ($pe + 4)) -ne 0x8664) {
+            throw 'Expected a Windows x64 PE executable'
+          }
+          Write-Host "Executable SHA256: $((Get-FileHash $exe).Hash)"
+          & $exe --version
+          if ($LASTEXITCODE -ne 0) { throw 'Executable version invocation failed' }
+          $temp = Join-Path $env:RUNNER_TEMP ('genome-budget-' + [Guid]::NewGuid().ToString('N'))
+          [IO.Directory]::CreateDirectory($temp) | Out-Null
+          $utf8 = [Text.UTF8Encoding]::new($false)
+          $record1 = "synthetic_$([char]0x03b1)"
+          $record2 = "synthetic_$([char]0x03b2)"
+          $header = "rsid`tchromosome`tposition`tallele1`tallele2`n"
+          $raw1 = "$record1`t1`t10`tA`tA`n"
+          $raw2 = "$record2`t1`t20`tA`tA`n"
+          $recordOne = Join-Path $temp 'one.txt'
+          $recordTwo = Join-Path $temp 'two.txt'
+          [IO.File]::WriteAllText($recordOne, ($header + $raw1), $utf8)
+          [IO.File]::WriteAllText($recordTwo, ($header + $raw1 + $raw2), $utf8)
+          $row1 = "$record1`t1`t10`tAA`n"
+          $row2 = "$record2`t1`t20`tAA`n"
+          $columns = "rsid`tchr`tpos`tgt`n"
+          $exact = "# AncestryDNA V2.0 GRCh37+ | Chunk: chr01_p01.txt | Chr: 1 | Pos: 10-20 | SNPs: 2`n$columns$row1$row2"
+          $split1 = "# AncestryDNA V2.0 GRCh37+ | Chunk: chr01_p01.txt | Chr: 1 | Pos: 10-10 | SNPs: 1`n$columns$row1"
+          $split2 = "# AncestryDNA V2.0 GRCh37+ | Chunk: chr01_p02.txt | Chr: 1 | Pos: 20-20 | SNPs: 1`n$columns$row2"
+          if ($utf8.GetByteCount($exact) -ne 140 -or $utf8.GetByteCount($split1) -ne 119 -or
+              $utf8.GetByteCount($split2) -ne 119) { throw 'Independent synthetic oracle changed' }
+          function Assert-Chunk([string]$Path, [string]$Expected) {
+            $actual = [Convert]::ToBase64String([IO.File]::ReadAllBytes($Path))
+            $wanted = [Convert]::ToBase64String($utf8.GetBytes($Expected))
+            if ($actual -cne $wanted) { throw "Exact chunk bytes differ: $Path" }
+          }
+          function Assert-Run([string]$InputPath, [string]$Dest, [int]$Limit, [int]$Rows,
+                              [int]$Chunks, [int]$Largest) {
+            $json = & $exe run $InputPath $Dest --max-bytes $Limit --no-extract --json
+            if ($LASTEXITCODE -ne 0) { throw "Expected successful run at $Limit" }
+            $summary = $json | ConvertFrom-Json
+            if ($summary.total_rows -ne $Rows -or $summary.chunk_count -ne $Chunks -or
+                $summary.max_chunk_bytes -ne $Largest -or $null -ne $summary.extraction) {
+              throw "Unexpected summary at $Limit"
+            }
+            $files = @(Get-ChildItem -LiteralPath $Dest -File -Filter 'chr*.txt')
+            if ($files.Count -ne $Chunks -or ($files | Where-Object Length -gt $Limit)) {
+              throw "Unexpected output chunk census at $Limit"
+            }
+            $check = & $exe validate $InputPath $Dest --max-bytes $Limit
+            if ($LASTEXITCODE -ne 0 -or ($check -join "`n") -notmatch 'VALIDATION PASS') {
+              throw "CLI validation failed at $Limit"
+            }
+          }
+          try {
+            $ok = Join-Path $temp 'exact'
+            Assert-Run $recordTwo $ok 140 2 1 140
+            Assert-Chunk (Join-Path $ok 'chr01_p01.txt') $exact
+            $short = Join-Path $temp 'split'
+            Assert-Run $recordTwo $short 139 2 2 119
+            Assert-Chunk (Join-Path $short 'chr01_p01.txt') $split1
+            Assert-Chunk (Join-Path $short 'chr01_p02.txt') $split2
+            $single = Join-Path $temp 'single'
+            Assert-Run $recordOne $single 119 1 1 119
+            Assert-Chunk (Join-Path $single 'chr01_p01.txt') $split1
+            $reject = Join-Path $temp 'reject'
+            $message = & $exe run $recordOne $reject --max-bytes 118 --no-extract --json 2>&1
+            if ($LASTEXITCODE -eq 0 -or ($message -join "`n") -notmatch 'cannot fit in the 118 byte ceiling') {
+              throw 'Expected precise one-byte-short rejection'
+            }
+            if (-not (Test-Path -LiteralPath $reject -PathType Container) -or
+                @(Get-ChildItem -LiteralPath $reject -Force).Count -ne 0) {
+              throw 'Rejected input left output files'
+            }
+            Write-Host 'SYNTHETIC_WINDOWS_BUDGET PASS: 140 exact; 139 split; 119 exact; 118 rejected empty'
+          } finally {
+            Remove-Item -LiteralPath $temp -Recurse -Force
+          }
+          exit 0
