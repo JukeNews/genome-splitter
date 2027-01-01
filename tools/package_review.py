@@ -48,6 +48,11 @@ def inspect(exe,target):
     else:
         need(len(head)>=32 and head[:4]==bytes.fromhex("cffaedfe") and struct.unpack_from("<I",head,4)[0]==0x0100000c and struct.unpack_from("<I",head,12)[0]==2,"not thin ARM64 Mach-O executable")
         need(run(["/usr/bin/lipo","-archs",exe],os.environ.copy(),exe.parent).strip()==b"arm64","not native ARM64")
+# Crates.io number_prefix 0.4.0 deliberately excludes LICENCE (tagged Cargo.toml).
+# Preserve the exact tagged upstream MIT notice, not a generic substitute.
+NUMBER_PREFIX_NOTICE = "MIT License\n\nCopyright (c) 2018 Benjamin Sago\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n"
+NUMBER_PREFIX_NOTICE_SHA256 = "df8d11b64ecce43b1229cd72745c59513b54ba39f05e3ec7c06780617b7b1fcc"
+NUMBER_PREFIX_NOTICE_SOURCE = "https://github.com/ogham/rust-number-prefix/blob/v0.4.0/LICENCE"
 def notice_readme(meta,cargohome,target):
     packages={p["id"]:p for p in meta["packages"]}
     nodes={n["id"]:n for n in meta["resolve"]["nodes"]}
@@ -60,7 +65,7 @@ def notice_readme(meta,cargohome,target):
         for edge in nodes[i]["deps"]:
             if any(k.get("kind") in (None,"build") for k in edge["dep_kinds"]):todo.append(edge["pkg"])
     registry=(cargohome/"registry"/"src").resolve(strict=True)
-    details=[];texts={}
+    details=[];texts={};missing=[]
     for p in sorted((packages[i] for i in seen if i!=root),key=lambda p:(p["name"],p["version"])):
         need(p["source"]=="registry+https://github.com/rust-lang/crates.io-index","nonpublic dependency source")
         directory=Path(p["manifest_path"]).resolve(strict=True).parent
@@ -77,14 +82,23 @@ def notice_readme(meta,cargohome,target):
             f=(directory/p["license_file"]).resolve(strict=True)
             need(f.is_relative_to(directory) and f.is_file(),"declared license outside package")
             files.add(f)
-        need(bool(p.get("license") or p.get("license_file")) and bool(files),"dependency notice missing: "+p["name"]+" "+p["version"])
         entries=[]
+        if not files:
+            if (p["name"],p["version"],p.get("license"),p.get("repository"))==("number_prefix","0.4.0","MIT","https://github.com/ogham/rust-number-prefix"):
+                digest=hashlib.sha256(NUMBER_PREFIX_NOTICE.encode("utf-8")).hexdigest()
+                need(digest==NUMBER_PREFIX_NOTICE_SHA256,"pinned upstream notice mismatch")
+                texts.setdefault(digest,NUMBER_PREFIX_NOTICE)
+                entries.append("upstream v0.4.0 LICENCE: "+NUMBER_PREFIX_NOTICE_SOURCE+" (SHA-256 "+digest+")")
+            else:
+                missing.append(p["name"]+" "+p["version"]);continue
+        need(bool(p.get("license") or p.get("license_file")),"dependency lacks license metadata")
         for f in sorted(files):
             need(f.resolve(strict=True).is_relative_to(directory) and f.stat().st_size<=1024*1024,"dependency notice scope")
             data=f.read_bytes();digest=hashlib.sha256(data).hexdigest()
             texts.setdefault(digest,data.decode("utf-8"))
             entries.append(f.name+" (SHA-256 "+digest+")")
         details.append("- "+p["name"]+" "+p["version"]+" — "+declared+"; notices: "+", ".join(entries))
+    need(not missing,"dependency notices missing: "+", ".join(missing))
     readme=(
         "# Genome Splitter 0.2.0 — review candidate\n\n"
         "Exact source: "+SOURCE+"; platform: "+target+".\n"
