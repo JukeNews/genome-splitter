@@ -1,0 +1,44 @@
+name: Genome Splitter Blood 0.0.30 native Linux ARM64 integer component
+on:
+  push:
+    branches: ['experiment/blood-030-genome-linux-arm64']
+    paths: ['blood/linuxarm030/**', '.github/workflows/blood-030-genome-linux-arm64.yml']
+permissions:
+  contents: read
+concurrency:
+  group: genome-blood-linuxarm030-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-linux-arm64:
+    if: github.repository == 'JukeNews/genome-splitter' && github.event_name == 'push' && github.ref == 'refs/heads/experiment/blood-030-genome-linux-arm64'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: |
+            /blood/linuxarm030/
+            /blood/byte_budget_core/lib.blood
+            /blood/byte_budget_core/package.blood
+            /blood/byte_budget_core/native_parity.py
+            /tools/blood/components/evidence/genome-024-parity.json
+            /LICENSE
+          sparse-checkout-cone-mode: false
+      - name: Verify official compiler and run synthetic integer-only ABI
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ARCH" = ARM64
+          test "$(uname -sm)" = 'Linux aarch64'
+          export BLOOD_CC=/usr/bin/clang-18
+          test -x "$BLOOD_CC"
+          "$BLOOD_CC" --version
+          "$BLOOD_CC" -dumpmachine | grep -E '^aarch64'
+          test -x /lib/ld-linux-aarch64.so.1
+          work="$(mktemp -d "$RUNNER_TEMP/genome-linux030.XXXXXX")"
+          archive="$work/blood-linux-arm64.tar.gz"
+          curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 2 'https://github.com/anomalyco/blood/releases/download/v0.0.30/blood-0.0.30-linux-arm64.tar.gz' -o "$archive"
+          printf '%s  %s\n' db755c912a1de54152ba1cb7bebcc0cf7266356416df4f29e650df3bae96a387 "$archive" | sha256sum -c -
+          python3 -B blood/linuxarm030/run.py "$archive" "$work"
