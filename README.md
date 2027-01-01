@@ -58,7 +58,7 @@ Run `genome-splitter gui` to open the local-only web studio (`http://127.0.0.1:8
 
 ## Auto-updater
 
-Check or install the latest verified GitHub release (Linux x86_64 & Windows x64) at any time:
+Check or install the latest verified GitHub release (Windows x64, macOS Apple Silicon & Intel, and Linux x86_64 & arm64) at any time:
 
 ```powershell
 genome-splitter update --check
