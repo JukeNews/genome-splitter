@@ -167,3 +167,126 @@ fn cli_validates_three_digit_chunk_numbers() {
         assert!(output.join("chr01_p100.txt").is_file());
     }
 }
+
+fn manifest_fixture() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let input = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/synthetic_raw.txt");
+    let output = temp.path().join("output");
+    run(&RunOptions {
+        input: input.clone(),
+        output_dir: output.clone(),
+        max_chunk_bytes: DEFAULT_MAX_CHUNK_BYTES,
+        write_extracts: true,
+    })
+    .expect("synthetic fixture run");
+    (temp, input, output)
+}
+
+fn validate_cli(
+    input: &std::path::Path,
+    output: &std::path::Path,
+    strict: bool,
+) -> std::process::Output {
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_genome-splitter"));
+    command.arg("validate").arg(input).arg(output);
+    if strict {
+        command.arg("--verify-manifest");
+    }
+    command.output().expect("CLI validate")
+}
+
+#[test]
+fn persisted_manifest_opt_in_preserves_legacy_output_and_missing_manifest() {
+    let (_temp, input, output) = manifest_fixture();
+    let normal = validate_cli(&input, &output, false);
+    let strict = validate_cli(&input, &output, true);
+    assert!(normal.status.success());
+    assert!(strict.status.success());
+    assert_eq!(normal.stdout, strict.stdout);
+    fs::remove_file(output.join("genome_manifest.json")).expect("remove synthetic manifest");
+    assert!(validate_cli(&input, &output, false).status.success());
+    assert!(!validate_cli(&input, &output, true).status.success());
+}
+
+#[test]
+fn persisted_manifest_rejects_stale_duplicate_missing_and_noncanonical_entries() {
+    use serde_json::{Value, json};
+
+    let (_temp, input, output) = manifest_fixture();
+    let path = output.join("genome_manifest.json");
+    let original = fs::read(&path).expect("original synthetic manifest");
+    let manifest: Value = serde_json::from_slice(&original).expect("parse");
+    let mut variants = Vec::new();
+
+    let mut changed = manifest.clone();
+    changed["chunks"][0]["digest"] = json!("0".repeat(64));
+    variants.push(changed);
+    let mut changed = manifest.clone();
+    changed["raw_digest"] = json!("0".repeat(64));
+    variants.push(changed);
+    let mut changed = manifest.clone();
+    changed["input_filename"] = json!("different-synthetic.txt");
+    variants.push(changed);
+    let mut changed = manifest.clone();
+    changed["chunks"][0]["size_bytes"] = json!(1);
+    variants.push(changed);
+    let mut changed = manifest.clone();
+    let entries = changed["chunks"].as_array_mut().expect("chunks");
+    let duplicate = entries[0].clone();
+    entries[1] = duplicate;
+    variants.push(changed);
+    let mut changed = manifest.clone();
+    assert!(changed["chunks"].as_array_mut().expect("chunks").pop().is_some());
+    variants.push(changed);
+    let mut changed = manifest.clone();
+    changed["chunks"][0]["filename"] = json!("../unrelated-synthetic.txt");
+    variants.push(changed);
+    let mut changed = manifest.clone();
+    changed["chunks"][0]["filename"] = json!("chr01_p99.txt");
+    variants.push(changed);
+
+    for changed in variants {
+        fs::write(&path, serde_json::to_vec(&changed).expect("serialize")).expect("fixture");
+        assert!(!validate_cli(&input, &output, true).status.success());
+        assert!(validate_cli(&input, &output, false).status.success());
+    }
+    fs::write(&path, &original).expect("restore");
+    assert!(validate_cli(&input, &output, true).status.success());
+}
+
+#[test]
+fn persisted_manifest_refuses_unexpected_and_missing_local_chunks() {
+    let (_temp, input, output) = manifest_fixture();
+    let extra = output.join("chr01_p99.txt");
+    fs::write(&extra, b"unrelated synthetic fixture").expect("extra");
+    let result = validate_cli(&input, &output, true);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("unexpected chunk"));
+    fs::remove_file(extra).expect("remove extra");
+    fs::remove_file(output.join("chr01_p01.txt")).expect("remove chunk");
+    assert!(!validate_cli(&input, &output, true).status.success());
+}
+
+#[cfg(unix)]
+#[test]
+fn persisted_manifest_refuses_symlink_chunk_and_manifest() {
+    use std::os::unix::fs::symlink;
+
+    let (temp, input, output) = manifest_fixture();
+    let chunk = output.join("chr01_p01.txt");
+    let backup = temp.path().join("synthetic-copy.txt");
+    fs::rename(&chunk, &backup).expect("isolate synthetic chunk");
+    symlink(&backup, &chunk).expect("synthetic link");
+    let refused = validate_cli(&input, &output, true);
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("ordinary chunk files"));
+    fs::remove_file(&chunk).expect("remove link");
+    fs::rename(&backup, &chunk).expect("restore");
+    assert!(validate_cli(&input, &output, true).status.success());
+    let manifest = output.join("genome_manifest.json");
+    fs::rename(&manifest, &backup).expect("isolate synthetic manifest");
+    symlink(&backup, &manifest).expect("synthetic link");
+    let refused = validate_cli(&input, &output, true);
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("manifest is not a regular file"));
+}

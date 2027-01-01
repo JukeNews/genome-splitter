@@ -1,0 +1,50 @@
+name: Genome strict persisted manifest Mac ARM64 proof
+on:
+  push:
+    branches: ['verify/genome-manifest-integrity']
+    paths: ['src/manifest.rs','src/main.rs','src/lib.rs','tests/integration.rs','docs/manifest-integrity.md','.github/workflows/mac-manifest-proof.yml']
+permissions:
+  contents: read
+concurrency:
+  group: genome-manifest-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-mac:
+    if: github.repository == 'JukeNews/genome-splitter' && github.event_name == 'push' && github.ref == 'refs/heads/verify/genome-manifest-integrity'
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 8
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - name: Verify native host, exact scope and locked synthetic integrity tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=c28e9e54d34828b52fac40c33e1ea54dd3212a6d
+          git merge-base --is-ancestor "$base" HEAD
+          expected="$(printf 'A\t.github/workflows/mac-manifest-proof.yml\nA\tdocs/manifest-integrity.md\nM\tsrc/lib.rs\nM\tsrc/main.rs\nA\tsrc/manifest.rs\nM\ttests/integration.rs')"
+          test "$(git diff --name-status "$base" HEAD)" = "$expected"
+          test "$RUNNER_ARCH" = ARM64
+          test "$(uname -sm)" = 'Darwin arm64'
+          rustc -vV
+          rustc -vV | grep -x 'host: aarch64-apple-darwin'
+          cargo --version
+          work="$(mktemp -d "$RUNNER_TEMP/genome-manifest.XXXXXX")"
+          export CARGO_TARGET_DIR="$work/target"
+          export CARGO_HOME="$work/cargo-home"
+          mkdir "$CARGO_HOME"
+          printf '%s  %s\n' a6a622b7eb717e0adc33f084388704c380a360bf538c0dce1c6790962ab9eba3 Cargo.lock | shasum -a 256 -c -
+          fmt_rc=0
+          cargo fmt --all -- --check || fmt_rc=$?
+          cargo fetch --locked
+          cargo test --all-targets --locked --offline
+          cargo clippy --all-targets --all-features --locked --offline -- -D warnings
+          cargo build --release --locked --offline
+          git diff --exit-code
+          exit "$fmt_rc"

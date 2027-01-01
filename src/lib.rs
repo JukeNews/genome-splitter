@@ -5,12 +5,14 @@
 
 mod chunk;
 mod extract;
+mod manifest;
 mod model;
 mod parser;
 mod report;
 
 pub use chunk::{ChunkInfo, ChunkOptions, parse_header_line, write_chunks};
 pub use extract::{ExtractionSummary, write_panel_extracts};
+pub use manifest::ManifestExpectation;
 pub use model::{Chromosome, SnpRecord};
 pub use parser::{ParseResult, parse_raw_file};
 pub use report::write_summary_report;

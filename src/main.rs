@@ -7,7 +7,8 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use console::style;
 use genome_splitter::{
-    DEFAULT_MAX_CHUNK_BYTES, RunOptions, parse_raw_file, run, validate_written_chunks,
+    DEFAULT_MAX_CHUNK_BYTES, ManifestExpectation, RunOptions, parse_raw_file, run,
+    validate_written_chunks,
 };
 use indicatif::{ProgressBar, ProgressStyle};
 
@@ -46,6 +47,9 @@ enum Command {
         output: PathBuf,
         #[arg(long, default_value_t = DEFAULT_MAX_CHUNK_BYTES)]
         max_bytes: usize,
+        /// Also verify the persisted schema-1 manifest and chunk digests.
+        #[arg(long)]
+        verify_manifest: bool,
     },
     /// Launch the interactive DNA ASCII web GUI locally.
     Gui {
@@ -88,7 +92,8 @@ fn main() -> Result<()> {
             input,
             output,
             max_bytes,
-        } => validate_command(&input, &output, max_bytes),
+            verify_manifest,
+        } => validate_command_with_manifest(&input, &output, max_bytes, verify_manifest),
         Command::Gui { port, no_open } => gui::serve_gui(port, !no_open),
         Command::Update { check, json } => update_command(check, json),
     }
@@ -167,7 +172,21 @@ fn run_command(
 }
 
 fn validate_command(input: &Path, output: &Path, max_bytes: usize) -> Result<()> {
+    validate_command_with_manifest(input, output, max_bytes, false)
+}
+
+fn validate_command_with_manifest(
+    input: &Path,
+    output: &Path,
+    max_bytes: usize,
+    verify_manifest: bool,
+) -> Result<()> {
     let parsed = parse_raw_file(input)?;
+    let manifest = if verify_manifest {
+        Some(ManifestExpectation::read(output, input, &parsed.records)?)
+    } else {
+        None
+    };
     let mut chunks = Vec::new();
     for entry in std::fs::read_dir(output)? {
         let entry = entry?;
@@ -177,6 +196,17 @@ fn validate_command(input: &Path, output: &Path, max_bytes: usize) -> Result<()>
                 .extension()
                 .is_some_and(|extension| extension.eq_ignore_ascii_case("txt"))
         {
+            if let Some(expected) = &manifest {
+                if !expected.permits_chunk(&name) {
+                    anyhow::bail!("unexpected chunk absent from persisted manifest");
+                }
+                if !entry.file_type()?.is_file() {
+                    anyhow::bail!("manifest verification requires ordinary chunk files");
+                }
+                if entry.metadata()?.len() > u64::try_from(max_bytes)? {
+                    anyhow::bail!("chunk exceeds the configured byte ceiling");
+                }
+            }
             let bytes = std::fs::read(entry.path())?;
             let digest = blake3::hash(&bytes).to_hex().to_string();
             let text = String::from_utf8(bytes)?;
@@ -235,6 +265,9 @@ fn validate_command(input: &Path, output: &Path, max_bytes: usize) -> Result<()>
     }
     chunks.sort_unstable_by_key(|(part, chunk)| (chunk.chromosome, *part));
     let chunks: Vec<_> = chunks.into_iter().map(|(_, chunk)| chunk).collect();
+    if let Some(expected) = &manifest {
+        expected.verify_chunks(&chunks)?;
+    }
     validate_written_chunks(output, &parsed.records, &chunks)?;
     println!("{}", style("VALIDATION PASS").green().bold());
     Ok(())
