@@ -1,0 +1,81 @@
+name: Genome strict-manifest review packages
+on:
+  push:
+    branches: ['verify/genome-strict-review-packages']
+    paths: ['tools/package_review.py','.github/workflows/review-packages.yml']
+permissions:
+  contents: read
+concurrency:
+  group: genome-review-packages-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  review:
+    if: github.repository == 'JukeNews/genome-splitter' && github.event_name == 'push' && github.ref == 'refs/heads/verify/genome-strict-review-packages'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            target: windows-x86_64
+          - runner: macos-15
+            target: macos-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      GIT_CONFIG_COUNT: '2'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+      GIT_CONFIG_KEY_1: core.eol
+      GIT_CONFIG_VALUE_1: lf
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 8
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        if: runner.os == 'Windows'
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Native Windows review package and extracted synthetic strict smoke
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'f7ee47ae56a8abce478151479642689b9c7d07c3'
+          git merge-base --is-ancestor $base HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Wrong base' }
+          $changed = @(git diff --name-status $base HEAD)
+          if ($LASTEXITCODE -ne 0 -or $changed.Count -ne 2 -or $changed[0] -cne "A`t.github/workflows/review-packages.yml" -or $changed[1] -cne "A`ttools/package_review.py") { throw 'Source differs' }
+          $python = Join-Path $env:pythonLocation 'python.exe'
+          if (!(Test-Path -LiteralPath $python -PathType Leaf)) { throw 'Native Python missing' }
+          $env:PYTHONUTF8 = '1'
+          $work = Join-Path $env:RUNNER_TEMP 'genome-review-windows-x86_64'
+          & $python -X utf8 -B tools/package_review.py windows-x86_64 $work
+          if ($LASTEXITCODE -ne 0) { throw 'Review proof failed' }
+          git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'Source changed' }
+      - name: Native Mac review package and extracted synthetic strict smoke
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=f7ee47ae56a8abce478151479642689b9c7d07c3
+          git merge-base --is-ancestor "$base" HEAD
+          expected="$(printf 'A\t.github/workflows/review-packages.yml\nA\ttools/package_review.py')"
+          test "$(git diff --name-status "$base" HEAD)" = "$expected"
+          python3 -B tools/package_review.py macos-arm64 "$RUNNER_TEMP/genome-review-macos-arm64"
+          git diff --exit-code
+      - name: Retain verified review candidate only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: genome-splitter-0.2.0-review-${{ matrix.target }}
+          path: ${{ runner.temp }}/genome-review-${{ matrix.target }}/deliverables/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: false
+          include-hidden-files: false
