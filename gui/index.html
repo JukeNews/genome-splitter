@@ -1399,6 +1399,10 @@
         if (!info.update_available) {
           updateBtn.textContent = `✓ v${info.current_version}`;
           log('UPDATE', `Already on latest release (${info.current_version}).`, 'log-ok');
+        } else if (info.asset_name === 'genome-splitter-macos-arm64.tar.gz') {
+          if (!info.asset_url || !info.checksums_url) throw new Error('This release has no verified Mac ARM64 package.');
+          updateBtn.textContent = 'Update available (terminal)';
+          log('UPDATE', `New release ${info.latest_tag} found. Run genome-splitter update explicitly in the terminal to download and verify it.`, 'log-tag');
         } else {
           log('UPDATE', `New release ${info.latest_tag} found. Downloading & verifying SHA-256…`, 'log-tag');
           updateBtn.textContent = `Updating to ${info.latest_tag}…`;

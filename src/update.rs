@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
@@ -8,6 +9,7 @@ use serde::{Deserialize, Serialize};
 const REPO_API_LATEST: &str =
     "https://api.github.com/repos/JukeNews/genome-splitter/releases/latest";
 
+#[cfg(any(test, not(all(target_os = "macos", target_arch = "aarch64"))))]
 const ALLOWED_DOWNLOAD_PREFIXES: &[&str] = &[
     "https://github.com/JukeNews/genome-splitter/releases/",
     "https://github.com/Tralalerotralala-png/genome-splitter/releases/",
@@ -19,9 +21,16 @@ const ALLOWED_DOWNLOAD_PREFIXES: &[&str] = &[
 const PLATFORM_ASSET: &str = "genome-splitter-windows-x86_64.zip";
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 const PLATFORM_ASSET: &str = "genome-splitter-linux-x86_64.tar.gz";
+const MAC_ASSET: &str = "genome-splitter-macos-arm64.tar.gz";
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[path = "update_macos.rs"]
+mod mac;
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const PLATFORM_ASSET: &str = MAC_ASSET;
 #[cfg(not(any(
     all(target_os = "windows", target_arch = "x86_64"),
-    all(target_os = "linux", target_arch = "x86_64")
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64")
 )))]
 const PLATFORM_ASSET: &str = "";
 
@@ -67,33 +76,81 @@ pub struct UpdateResult {
 }
 
 pub fn check_for_update() -> Result<UpdateCheck> {
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    let raw = mac::download(REPO_API_LATEST, 2 * 1024 * 1024)?;
+    #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
     let raw = curl_bytes(REPO_API_LATEST)?;
     let info: ReleaseInfo =
         serde_json::from_slice(&raw).context("failed to parse GitHub latest release JSON")?;
-    let current_version = env!("CARGO_PKG_VERSION").to_owned();
-    let latest_version = normalize_version(&info.tag_name).to_owned();
-    let update_available = is_newer(&latest_version, &current_version);
-    let asset_url = if PLATFORM_ASSET.is_empty() {
-        None
-    } else {
-        info.assets
-            .iter()
-            .find(|a| a.name == PLATFORM_ASSET)
-            .map(|a| a.browser_download_url.clone())
-    };
-    let checksums_url = info
-        .assets
-        .iter()
-        .find(|a| a.name == "SHA256SUMS.txt")
-        .map(|a| a.browser_download_url.clone());
+    release_status(info, env!("CARGO_PKG_VERSION"), PLATFORM_ASSET)
+}
 
+fn stable_mac_tag(tag: &str) -> bool {
+    let Some(core) = tag.strip_prefix('v') else {
+        return false;
+    };
+    let parts: Vec<_> = core.split('.').collect();
+    parts.len() == 3
+        && parts.iter().all(|p| {
+            !p.is_empty()
+                && (p.len() == 1 || !p.starts_with('0'))
+                && p.bytes().all(|b| b.is_ascii_digit())
+                && p.parse::<u64>().is_ok()
+        })
+}
+
+fn mac_release_asset(info: &ReleaseInfo, name: &str) -> Result<Option<String>> {
+    let mut matching = info.assets.iter().filter(|a| a.name == name);
+    let Some(asset) = matching.next() else {
+        return Ok(None);
+    };
+    if matching.next().is_some() {
+        bail!("duplicate release asset {name}");
+    }
+    let expected = format!(
+        "https://github.com/JukeNews/genome-splitter/releases/download/{}/{name}",
+        info.tag_name
+    );
+    if asset.browser_download_url != expected {
+        bail!("unexpected release asset URL for {name}");
+    }
+    Ok(Some(expected))
+}
+
+fn release_status(info: ReleaseInfo, current: &str, platform_asset: &str) -> Result<UpdateCheck> {
+    if platform_asset == MAC_ASSET && !stable_mac_tag(&info.tag_name) {
+        bail!("macOS updates require a stable numeric release tag");
+    }
+    let latest_version = normalize_version(&info.tag_name).to_owned();
+    let update_available = is_newer(&latest_version, current);
+    let (asset_url, checksums_url) = if platform_asset == MAC_ASSET {
+        (
+            mac_release_asset(&info, MAC_ASSET)?,
+            mac_release_asset(&info, "SHA256SUMS.txt")?,
+        )
+    } else {
+        (
+            if platform_asset.is_empty() {
+                None
+            } else {
+                info.assets
+                    .iter()
+                    .find(|a| a.name == platform_asset)
+                    .map(|a| a.browser_download_url.clone())
+            },
+            info.assets
+                .iter()
+                .find(|a| a.name == "SHA256SUMS.txt")
+                .map(|a| a.browser_download_url.clone()),
+        )
+    };
     Ok(UpdateCheck {
-        current_version,
+        current_version: current.to_owned(),
         latest_version,
         latest_tag: info.tag_name,
         update_available,
         release_url: info.html_url,
-        asset_name: PLATFORM_ASSET.to_owned(),
+        asset_name: platform_asset.to_owned(),
         asset_url,
         checksums_url,
     })
@@ -111,6 +168,18 @@ pub fn apply_update() -> Result<UpdateResult> {
             message: "Already on the latest release.".to_owned(),
         });
     }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        mac::apply(check, &current_exe)
+    }
+    #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+    {
+        apply_legacy_update(check, &current_exe)
+    }
+}
+
+#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+fn apply_legacy_update(check: UpdateCheck, current_exe: &Path) -> Result<UpdateResult> {
     let asset_url = check.asset_url.as_deref().with_context(|| {
         format!(
             "release {} has no asset for {PLATFORM_ASSET}",
@@ -149,7 +218,7 @@ pub fn apply_update() -> Result<UpdateResult> {
         extract_archive(&archive_path, &work_dir)?;
         let staged_bin = find_binary(&work_dir, BINARY_NAME)
             .with_context(|| format!("downloaded archive did not contain {BINARY_NAME}"))?;
-        replace_executable(&current_exe, &staged_bin)?;
+        replace_executable(current_exe, &staged_bin)?;
         Ok(UpdateResult {
             updated: true,
             previous_version: check.current_version,
@@ -186,6 +255,7 @@ fn staged_target_path(exe: &Path) -> PathBuf {
     exe.with_file_name(name)
 }
 
+#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
 fn replace_executable(current_exe: &Path, new_binary: &Path) -> Result<()> {
     let staged = staged_target_path(current_exe);
     fs::copy(new_binary, &staged).context("failed to stage updated binary")?;
@@ -216,6 +286,7 @@ fn replace_executable(current_exe: &Path, new_binary: &Path) -> Result<()> {
     Ok(())
 }
 
+#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
 fn extract_archive(archive: &Path, dest: &Path) -> Result<()> {
     #[cfg(target_os = "windows")]
     let status = Command::new("tar")
@@ -240,6 +311,7 @@ fn extract_archive(archive: &Path, dest: &Path) -> Result<()> {
     Ok(())
 }
 
+#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
 fn find_binary(root: &Path, target_name: &str) -> Option<PathBuf> {
     for entry in fs::read_dir(root).ok()?.flatten() {
         let path = entry.path();
@@ -260,6 +332,7 @@ fn find_binary(root: &Path, target_name: &str) -> Option<PathBuf> {
     None
 }
 
+#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
 fn curl_bytes(url: &str) -> Result<Vec<u8>> {
     let output = Command::new("curl")
         .args([
@@ -282,6 +355,7 @@ fn curl_bytes(url: &str) -> Result<Vec<u8>> {
     Ok(output.stdout)
 }
 
+#[cfg(any(test, not(all(target_os = "macos", target_arch = "aarch64"))))]
 fn validate_download_url(url: &str) -> Result<()> {
     if !url.starts_with("https://") {
         bail!("refusing non-HTTPS update URL");
@@ -295,6 +369,7 @@ fn validate_download_url(url: &str) -> Result<()> {
     bail!("refusing update URL from untrusted host: {url}");
 }
 
+#[cfg(any(test, not(all(target_os = "macos", target_arch = "aarch64"))))]
 fn find_checksum(contents: &str, filename: &str) -> Option<String> {
     for line in contents.lines() {
         let trimmed = line.trim();
@@ -474,4 +549,48 @@ mod tests {
             .is_ok()
         );
     }
+    #[test]
+    fn mac_update_metadata_is_stable_exact_and_unique() {
+        let release = |tag: &str, names: &[&str]| ReleaseInfo {
+            tag_name: tag.to_owned(),
+            html_url: String::new(),
+            assets: names
+                .iter()
+                .map(|name| ReleaseAsset {
+                    name: (*name).to_owned(),
+                    browser_download_url: format!(
+                        "https://github.com/JukeNews/genome-splitter/releases/download/{tag}/{name}"
+                    ),
+                })
+                .collect(),
+        };
+        let status = release_status(
+            release("v0.2.1", &[MAC_ASSET, "SHA256SUMS.txt"]),
+            "0.2.0",
+            MAC_ASSET,
+        )
+        .unwrap();
+        assert!(status.update_available);
+        assert_eq!(status.asset_name, MAC_ASSET);
+        assert!(status.asset_url.is_some());
+        assert!(status.checksums_url.is_some());
+        let missing = release_status(release("v0.2.1", &[]), "0.2.0", MAC_ASSET).unwrap();
+        assert!(missing.update_available && missing.asset_url.is_none());
+        assert!(missing.checksums_url.is_none());
+        let old = release_status(release("v0.2.0", &[]), "0.2.0", MAC_ASSET).unwrap();
+        assert!(!old.update_available);
+        assert!(release_status(release("v0.2.1-beta", &[]), "0.2.0", MAC_ASSET).is_err());
+        assert!(
+            release_status(
+                release("v0.2.1", &[MAC_ASSET, MAC_ASSET]),
+                "0.2.0",
+                MAC_ASSET
+            )
+            .is_err()
+        );
+        let mut wrong = release("v0.2.1", &[MAC_ASSET]);
+        wrong.assets[0].browser_download_url.push_str(".wrong");
+        assert!(release_status(wrong, "0.2.0", MAC_ASSET).is_err());
+    }
+
 }

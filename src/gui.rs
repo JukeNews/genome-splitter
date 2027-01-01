@@ -203,6 +203,15 @@ fn handle_connection(mut stream: TcpStream) -> Result<()> {
             Ok(resp) => write_json(&mut stream, "200 OK", &resp)?,
             Err(err) => write_error(&mut stream, "502 Bad Gateway", &err.to_string())?,
         },
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        ("POST", "/api/update/apply") => {
+            write_error(
+                &mut stream,
+                "405 Method Not Allowed",
+                "macOS updates require the explicit terminal command: genome-splitter update",
+            )?;
+        }
+        #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
         ("POST", "/api/update/apply") => match update::apply_update() {
             Ok(resp) => write_json(&mut stream, "200 OK", &resp)?,
             Err(err) => write_error(&mut stream, "500 Internal Server Error", &err.to_string())?,
