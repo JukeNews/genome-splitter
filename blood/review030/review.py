@@ -9,6 +9,7 @@ PINS={
  "blood/byte_budget_core/package.blood": "e93014bf5b26fff75ad70a19edb347bc2b01ce9f53e68ebee9b498a5a396b176",
  "blood/review030/REVIEW.md": "7f799488696fd070e8f7ac5e3773ab440736ba6fe65ea724462b22e65bd25bfe",
  "blood/review030/consumer.c": "f98f232399d613b89adc27902c79faef24805c605307319ee287339fbe1b7f72",
+ "blood/review030/consumer_lifetime.c": "fbef8b03792946cefadaab04d2202eea042cd9afbfa32fe9dd993d62ae986064",
  "blood/windows030/census_blood030_windows.py": "1f75f9dc8a6b1c34f81da356ae96b5483f7158a42275c1d6753bd4cf32ddf971",
  "blood/windows030/full-census.json": "2590a0effa88feff6625a0fe128ef76fc9e83fe338c4de91a28a262a47e0c634",
  "blood/windows030/run.py": "8cd4df4436e0cf2b47dbb51823f15ed3cc758e699059590a318511befc525c31",
@@ -84,7 +85,7 @@ def run(argv,env,cwd,timeout=300):
  r=subprocess.run([str(x) for x in argv],env=env,cwd=cwd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=timeout)
  text=r.stdout.decode("utf-8","replace")
  if r.returncode:
-  print(text,end="",flush=True);raise RuntimeError("command failed: "+str(argv[0]))
+  print(text,end="",flush=True);raise RuntimeError("command failed: "+str(argv[0])+" rc="+str(r.returncode)+" hex="+format(r.returncode&0xffffffff,"08x"))
  print(text,end="",flush=True)
  return text
 def main():
@@ -113,7 +114,7 @@ def main():
  t=run([sys.executable,"-B",source/"blood/windows030/run.py",archive,tc,build],env,source,timeout=600)
  q=json.loads(t.strip().splitlines()[-1])
  need(q["compiler"]==BANNER and q["archive"]==ARCH and q["store"]["sha256"]==STORE and q["host_machine"]=="0x8664" and q["suite_each"]==3 and q["suite_runs"]==3 and q["numeric_calls"]==130901 and q["release"] is False and q["result"]["abi_calls_verified"] is True and q["result"]["architecture"]["architecture"]["route"]=="windows-x64-native-host","source kit test receipt")
- dll=build/"source/byte_budget.dll";hdr=build/"source/byte_budget.h";pe(dll,True);need(digest(dll)==q["dll_sha256"] and digest(hdr)==q["header_sha256"]==HEADER,"built artifact/header identity")
+ dll=build/"source/byte_budget.dll";hdr=build/"source/byte_budget.h";pe(dll,True);need(digest(dll)==q["dll_sha256"]=="997afc2faf1ed98c859572cdb92df17b266c170185167ab10fd843d439236d90" and digest(hdr)==q["header_sha256"]==HEADER,"built artifact/header identity matches prior failed gate")
  out={PRODUCT:dll.read_bytes(),"byte_budget.h":hdr.read_bytes(),"LICENSE":src["LICENSE"]}
  for name,(rel,h) in NOTICE_SHA.items():
   raw=(tc/rel).read_bytes();need(sha(raw)==h,"exact official notice "+name);out[name]=raw
@@ -139,14 +140,23 @@ def main():
  result=run([sys.executable,"-B",source/"tools/blood/components/windows_component_gate.py","--foundation-dir",source/"tools/blood/windows","--pe-sha",PINS["tools/blood/windows/pe_probe.py"],"--host","x64","genome","--dll",dll,"--dll-sha",digest(dll),"--parity-script",source/"blood/byte_budget_core/native_parity.py","--expected-parity",source/"tools/blood/components/evidence/genome-024-parity.json","--expected-parity-sha",PINS["tools/blood/components/evidence/genome-024-parity.json"]],env,work)
  parity=json.loads(result)
  need(parity["abi_calls_verified"] is True and parity["actual_numeric_calls"]==130901 and parity["architecture"]["architecture"]["route"]=="windows-x64-native-host" and parity["architecture"]["artifact_sha256"]==digest(dll),"extracted numeric ABI identity")
- # The C fixture uses the producer's generated header, not copied ABI declarations.
- cdir=work/"C header consumer";cdir.mkdir();exe=cdir/"header-probe.exe"
+ # Compare original explicit FreeLibrary and process-lifetime loaded route.
+ # The original failed consumer source is unchanged; lifetime differs only in the unload step.
+ cdir=work/"C header consumer";cdir.mkdir()
  cc=Path(env["BLOOD_CC"]);need(cc.is_absolute() and cc.is_file(),"exact configured Clang")
- run([cc,"--target=x86_64-pc-windows-msvc","-std=c17","-Wall","-Wextra","-Werror","-fuse-ld=lld","-I",product,source/"blood/review030/consumer.c","-o",exe],env,cdir)
- pe(exe,False)
- c_out=run([exe,dll],env,cdir)
- need(c_out.strip()=="C_HEADER_ABI_PASS checks=10 native=windows-x64","actual C header consumer receipt")
+ c_receipts={}
+ for mode,name in (("explicit_unload","consumer.c"),("process_lifetime","consumer_lifetime.c")):
+  exe=cdir/(mode+".exe")
+  run([cc,"--target=x86_64-pc-windows-msvc","-std=c17","-Wall","-Wextra","-Werror","-fuse-ld=lld","-I",product,source/"blood/review030"/name,"-o",exe],env,cdir)
+  pe(exe,False)
+  r=subprocess.run([str(exe),str(dll)],env=env,cwd=cdir,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=60)
+  stdout=r.stdout.decode("utf-8","replace");stderr=r.stderr.decode("utf-8","replace")
+  row={"returncode":r.returncode,"unsigned_hex":"0x"+format(r.returncode&0xffffffff,"08x"),"stdout":stdout.strip(),"stderr":stderr.strip(),"exe_sha256":digest(exe),"checks_marker":stdout.strip()=="C_HEADER_ABI_PASS checks=10 native=windows-x64","passed":r.returncode==0 and not r.stderr and stdout.strip()=="C_HEADER_ABI_PASS checks=10 native=windows-x64"}
+  c_receipts[mode]=row
+  print("C_HEADER_LIFECYCLE "+mode+" "+json.dumps(row,sort_keys=True),flush=True)
+ qualified=all(row["passed"] for row in c_receipts.values())
  need({p.name:digest(p) for p in product.iterdir()}==before and checked_sources(source)==checked_sources(ROOT),"review changed verified source or output")
  need(digest(source_archive)==sha(source_zip) and digest(product_archive)==sha(product_zip) and len(negatives)==8,"archive/negative census")
- print(json.dumps({"scope":"Windows native synthetic component package; no app or publication","source_ref":BASE,"compiler":BANNER,"source_kit_sha256":sha(source_zip),"source_members":len(src),"source_kit_bytes":len(source_zip),"product_zip_sha256":sha(product_zip),"product_members":len(out),"product_bytes":len(product_zip),"product_sha256":before,"build_numeric_calls":130901,"extracted_numeric_calls":130901,"generated_header_c_calls":10,"native_c_exe_sha256":digest(exe),"suite_each":3,"suite_runs":3,"negative_checks":negatives,"compiler_release":"0.0.30","component_version":"0.1.0","release":False},sort_keys=True))
+ print(json.dumps({"scope":"Windows native synthetic component package; no app or publication","source_ref":BASE,"compiler":BANNER,"source_kit_sha256":sha(source_zip),"source_members":len(src),"source_kit_bytes":len(source_zip),"product_zip_sha256":sha(product_zip),"product_members":len(out),"product_bytes":len(product_zip),"product_sha256":before,"build_numeric_calls":130901,"extracted_numeric_calls":130901,"generated_header_c_routes":c_receipts,"qualification":qualified,"prior_failed_run":53104451340,"review_commit":env.get("GITHUB_SHA"),"review_runner_sha256":digest(Path(__file__)),"suite_each":3,"suite_runs":3,"negative_checks":negatives,"compiler_release":"0.0.30","component_version":"0.1.0","release":False},sort_keys=True))
+ need(qualified,"strict C lifecycle qualification failed; see exact process receipts above")
 if __name__=="__main__":main()
