@@ -24,6 +24,18 @@ jobs:
             target: linux-x86_64
             ext: ""
             archive: tar.gz
+          - os: ubuntu-24.04-arm
+            target: linux-aarch64
+            ext: ""
+            archive: tar.gz
+          - os: macos-latest        # Apple Silicon runner
+            target: macos-aarch64
+            ext: ""
+            archive: tar.gz
+          - os: macos-15-intel      # Intel runner
+            target: macos-x86_64
+            ext: ""
+            archive: tar.gz
           - os: windows-latest
             target: windows-x86_64
             ext: ".exe"
@@ -38,8 +50,8 @@ jobs:
       - run: cargo test --all-targets
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo build --release --locked
-      - name: Package Linux archive
-        if: runner.os == 'Linux'
+      - name: Package Unix archive
+        if: runner.os != 'Windows'
         run: |
           STAGE="target/genome-splitter-${{ matrix.target }}"
           rm -rf "$STAGE" dist
@@ -65,6 +77,7 @@ jobs:
           if-no-files-found: error
 
   publish:
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
     needs: [build]
     runs-on: ubuntu-latest
     steps:
@@ -83,7 +96,7 @@ jobs:
         run: |
           TAG="${TAG_INPUT:-${GITHUB_REF_NAME}}"
           cat > release-notes.md <<EOF
-          ## genome-splitter ${TAG} · Linux x86_64 & Windows x64
+          ## genome-splitter ${TAG} · Windows, macOS & Linux
 
           ![ATGC DNA helix cleaved into verified segments](https://raw.githubusercontent.com/${GH_REPO}/${TAG}/assets/genome-splitter-atgc.gif)
 
@@ -96,8 +109,13 @@ jobs:
 
           ### Downloads
           - **Linux x86_64:** \`genome-splitter-linux-x86_64.tar.gz\`
+          - **Linux arm64:** \`genome-splitter-linux-aarch64.tar.gz\`
+          - **macOS Apple Silicon:** \`genome-splitter-macos-aarch64.tar.gz\`
+          - **macOS Intel:** \`genome-splitter-macos-x86_64.tar.gz\`
           - **Windows x64:** \`genome-splitter-windows-x86_64.zip\`
           - **Checksums:** \`SHA256SUMS.txt\`
+
+          > **macOS note:** binaries are unsigned. If macOS blocks one, run \`xattr -d com.apple.quarantine ./genome-splitter\` or allow it in **System Settings > Privacy & Security**.
 
           ### Verify checksums
           \`\`\`bash

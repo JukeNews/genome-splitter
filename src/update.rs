@@ -15,15 +15,20 @@ const ALLOWED_DOWNLOAD_PREFIXES: &[&str] = &[
     "https://release-assets.githubusercontent.com/",
 ];
 
-#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-const PLATFORM_ASSET: &str = "genome-splitter-windows-x86_64.zip";
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-const PLATFORM_ASSET: &str = "genome-splitter-linux-x86_64.tar.gz";
-#[cfg(not(any(
-    all(target_os = "windows", target_arch = "x86_64"),
-    all(target_os = "linux", target_arch = "x86_64")
-)))]
-const PLATFORM_ASSET: &str = "";
+fn platform_asset_for(os: &str, arch: &str) -> &'static str {
+    match (os, arch) {
+        ("windows", "x86_64") => "genome-splitter-windows-x86_64.zip",
+        ("linux", "x86_64") => "genome-splitter-linux-x86_64.tar.gz",
+        ("linux", "aarch64") => "genome-splitter-linux-aarch64.tar.gz",
+        ("macos", "aarch64") => "genome-splitter-macos-aarch64.tar.gz",
+        ("macos", "x86_64") => "genome-splitter-macos-x86_64.tar.gz",
+        _ => "",
+    }
+}
+
+fn platform_asset() -> &'static str {
+    platform_asset_for(std::env::consts::OS, std::env::consts::ARCH)
+}
 
 #[cfg(target_os = "windows")]
 const BINARY_NAME: &str = "genome-splitter.exe";
@@ -73,12 +78,13 @@ pub fn check_for_update() -> Result<UpdateCheck> {
     let current_version = env!("CARGO_PKG_VERSION").to_owned();
     let latest_version = normalize_version(&info.tag_name).to_owned();
     let update_available = is_newer(&latest_version, &current_version);
-    let asset_url = if PLATFORM_ASSET.is_empty() {
+    let asset_name = platform_asset();
+    let asset_url = if asset_name.is_empty() {
         None
     } else {
         info.assets
             .iter()
-            .find(|a| a.name == PLATFORM_ASSET)
+            .find(|a| a.name == asset_name)
             .map(|a| a.browser_download_url.clone())
     };
     let checksums_url = info
@@ -93,7 +99,7 @@ pub fn check_for_update() -> Result<UpdateCheck> {
         latest_tag: info.tag_name,
         update_available,
         release_url: info.html_url,
-        asset_name: PLATFORM_ASSET.to_owned(),
+        asset_name: asset_name.to_owned(),
         asset_url,
         checksums_url,
     })
@@ -101,6 +107,7 @@ pub fn check_for_update() -> Result<UpdateCheck> {
 
 pub fn apply_update() -> Result<UpdateResult> {
     let check = check_for_update()?;
+    let asset_name = platform_asset();
     let current_exe = std::env::current_exe().context("could not locate current executable")?;
     if !check.update_available {
         return Ok(UpdateResult {
@@ -111,12 +118,10 @@ pub fn apply_update() -> Result<UpdateResult> {
             message: "Already on the latest release.".to_owned(),
         });
     }
-    let asset_url = check.asset_url.as_deref().with_context(|| {
-        format!(
-            "release {} has no asset for {PLATFORM_ASSET}",
-            check.latest_tag
-        )
-    })?;
+    let asset_url = check
+        .asset_url
+        .as_deref()
+        .with_context(|| format!("release {} has no asset for {asset_name}", check.latest_tag))?;
     let checksums_url = check
         .checksums_url
         .as_deref()
@@ -127,14 +132,14 @@ pub fn apply_update() -> Result<UpdateResult> {
 
     let sums_bytes = curl_bytes(checksums_url)?;
     let sums_text = String::from_utf8(sums_bytes).context("SHA256SUMS.txt is not valid UTF-8")?;
-    let expected_sha256 = find_checksum(&sums_text, PLATFORM_ASSET)
-        .with_context(|| format!("no SHA-256 entry for {PLATFORM_ASSET} in SHA256SUMS.txt"))?;
+    let expected_sha256 = find_checksum(&sums_text, asset_name)
+        .with_context(|| format!("no SHA-256 entry for {asset_name} in SHA256SUMS.txt"))?;
 
     let archive_bytes = curl_bytes(asset_url)?;
     let actual_sha256 = sha256_hex(&archive_bytes);
     if !actual_sha256.eq_ignore_ascii_case(&expected_sha256) {
         bail!(
-            "SHA-256 verification failed for {PLATFORM_ASSET}: expected {expected_sha256}, got {actual_sha256}"
+            "SHA-256 verification failed for {asset_name}: expected {expected_sha256}, got {actual_sha256}"
         );
     }
 
@@ -144,7 +149,7 @@ pub fn apply_update() -> Result<UpdateResult> {
     let work_dir = std::env::temp_dir().join(format!("genome-splitter-update-{stamp}"));
     fs::create_dir_all(&work_dir)?;
     let result = (|| -> Result<UpdateResult> {
-        let archive_path = work_dir.join(PLATFORM_ASSET);
+        let archive_path = work_dir.join(asset_name);
         fs::write(&archive_path, &archive_bytes)?;
         extract_archive(&archive_path, &work_dir)?;
         let staged_bin = find_binary(&work_dir, BINARY_NAME)
@@ -461,6 +466,31 @@ mod tests {
             Some("fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210")
         );
         assert!(find_checksum(txt, "missing.zip").is_none());
+    }
+
+    #[test]
+    fn platform_asset_mapping_covers_release_targets() {
+        assert_eq!(
+            platform_asset_for("windows", "x86_64"),
+            "genome-splitter-windows-x86_64.zip"
+        );
+        assert_eq!(
+            platform_asset_for("linux", "x86_64"),
+            "genome-splitter-linux-x86_64.tar.gz"
+        );
+        assert_eq!(
+            platform_asset_for("linux", "aarch64"),
+            "genome-splitter-linux-aarch64.tar.gz"
+        );
+        assert_eq!(
+            platform_asset_for("macos", "aarch64"),
+            "genome-splitter-macos-aarch64.tar.gz"
+        );
+        assert_eq!(
+            platform_asset_for("macos", "x86_64"),
+            "genome-splitter-macos-x86_64.tar.gz"
+        );
+        assert_eq!(platform_asset_for("freebsd", "x86_64"), "");
     }
 
     #[test]
