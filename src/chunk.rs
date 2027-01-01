@@ -133,7 +133,9 @@ fn checked_data_bytes(
     used_bytes: usize,
     next_bytes: usize,
 ) -> Option<usize> {
-    let row_limit = limit.checked_sub(metadata_bytes)?.checked_sub(column_bytes)?;
+    let row_limit = limit
+        .checked_sub(metadata_bytes)?
+        .checked_sub(column_bytes)?;
     let candidate = used_bytes.checked_add(next_bytes)?;
     (candidate <= row_limit).then_some(candidate)
 }
